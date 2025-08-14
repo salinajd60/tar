@@ -1,0 +1,11 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: somnia-node-prom
+spec:
+  selector:
+    app: {{ .Release.Name }}-replay-node
+  podMetricsEndpoints:
+  - path: /metrics
+    port: metrics
+    interval: 10s

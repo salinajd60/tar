@@ -1,0 +1,213 @@
+---
+name: Nightly
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * *"
+
+jobs:
+  build-ci-container:
+    name: Build CI container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      pull-requests: read
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            docker:
+              - '.github/Dockerfile'
+
+      - name: Mount docker cache
+        uses: actions/cache@v4
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          path: "/tmp/.buildx-cache"
+          key: "docker-${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          version: v0.10.0
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          file: .github/Dockerfile
+          push: true
+          tags: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          cache-from: type=local,src=/tmp/.buildx-cache
+          cache-to: type=local,dest=/tmp/.buildx-cache,mode=max
+
+  upload-build:
+    name: Upload binary build to artifacts
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build somnia
+        env:
+          BUILD_NO_PUBLISH: true
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-publish-release.sh
+
+      - name: Upload somnia binary to artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: somnia
+          path: ./somnia-bin
+          retention-days: 1
+
+  build-fuzzers:
+    name: Run fuzzers
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 600
+    needs: build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Run fuzzers
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          # Run the fuzzers for 20m each in the nighly.
+          BUILD_FUZZ_DURATION: "20m"
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/run-all-fuzzers.sh
+
+  build-and-push-antithesis:
+    name: Build and Push Antithesis
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 120
+    needs:
+      - build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      config_image: ${{ steps.build-and-push-antithesis.outputs.config_image }}
+      service_images: ${{ steps.build-and-push-antithesis.outputs.service_images }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          service_account_key: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and push Antithesis
+        id: build-and-push-antithesis
+        env:
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          TRANSACTION_LOG_FILE: "gs://somnia-test-assets/transaction_logs/testnet/somnia_transaction_log_0_14999_0x00b9084d88a8f25c04343b5105f59eccc62274f42acef38cd99a2a41cff42db5.bin"
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/docker/antithesis/build-and-push-antithesis.sh --no-prompt -gt "$TRANSACTION_LOG_FILE"
+
+  trigger-antithesis-tests:
+    name: Trigger Antithesis Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs:
+      - build-and-push-antithesis
+    steps:
+      - name: Trigger Antithesis Tests
+        uses: antithesishq/antithesis-trigger-action@main
+        with:
+          notebook_name: somnia
+          tenant: improbable
+          username: ${{ secrets.ANTITHESIS_USER_NAME }}
+          password: ${{ secrets.ANTITHESIS_PASSWORD }}
+          github_token: ${{ secrets.GH_PAT }}
+          config_image: "${{ needs.build-and-push-antithesis.outputs.config_image }}"
+          images: "${{ needs.build-and-push-antithesis.outputs.service_images }}"
+          description: "Nightly CI Run - ${{ github.ref_name }} - config image: ${{ needs.build-and-push-antithesis.outputs.config_image }}"
+          test_name: "Somnia Nightly"
+          additional_parameters: |-
+            antithesis.source=Nightly
+            custom.repo_name=${{github.repository}}
+            custom.action_name = ${{github.action}}
+            custom.actor = ${{ github.actor }}
+            custom.duration = 8
+
+  trigger-testnet-replay:
+    name: Trigger testnet replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Trigger testnet replay
+        uses: benc-uk/workflow-dispatch@v1
+        with:
+          workflow: Replay
+          inputs: '{ "network": "testnet" }'
+
+  trigger-mainnet-replay:
+    name: Trigger mainnet replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Trigger mainnet replay
+        uses: benc-uk/workflow-dispatch@v1
+        with:
+          workflow: Replay
+          inputs: '{ "network": "mainnet" }'

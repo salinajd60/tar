@@ -1,0 +1,72 @@
+diff --git tcmalloc/allocation_sampling.h tcmalloc/allocation_sampling.h
+index 7c751e24..fe746d88 100644
+--- tcmalloc/allocation_sampling.h
++++ tcmalloc/allocation_sampling.h
+@@ -29,6 +29,9 @@
+ #include "tcmalloc/sampler.h"
+ #include "tcmalloc/span.h"
+ 
++// Somnia
++#include <pthread.h>
++
+ GOOGLE_MALLOC_SECTION_BEGIN
+ namespace tcmalloc::tcmalloc_internal {
+ 
+@@ -108,6 +111,14 @@ SampleifyAllocation(Static& state, Policy policy, size_t requested_size,
+   // Grab the stack trace outside the heap lock.
+   stack_trace.depth = absl::GetStackTrace(stack_trace.stack, kMaxStackDepth, 0);
+ 
++  // Somnia - Add the thread name, which we keep in a thread local.
++  static thread_local std::array<char, 16> kThreadName = [](){
++    std::array<char, 16> buffer;
++    pthread_getname_np(pthread_self(), buffer.data(), 16);
++    return buffer;
++  }();
++  memcpy(&stack_trace.thread_name, kThreadName.data(), 16);
++
+   // requested_alignment = 1 means 'small size table alignment was used'
+   // Historically this is reported as requested_alignment = 0
+   stack_trace.requested_alignment = policy.align();
+diff --git tcmalloc/internal/logging.h tcmalloc/internal/logging.h
+index 4b8519cb..c0abcb0d 100644
+--- tcmalloc/internal/logging.h
++++ tcmalloc/internal/logging.h
+@@ -87,6 +87,9 @@ struct StackTrace {
+   // between the previous sample and this one
+   size_t weight;
+ 
++  // Somnia - we add the thread name to allocation samples.
++  char thread_name[16];
++
+   // Timestamp of allocation.
+   absl::Time allocation_time;
+ 
+diff --git tcmalloc/malloc_extension.h tcmalloc/malloc_extension.h
+index af3d2f98..a774a445 100644
+--- tcmalloc/malloc_extension.h
++++ tcmalloc/malloc_extension.h
+@@ -160,6 +160,9 @@ class Profile final {
+     int depth;
+     void* stack[kMaxStackDepth];
+ 
++    // Somnia - we add the thread name to allocation samples.
++    char thread_name[16];
++
+     // Timestamp of allocation.
+     absl::Time allocation_time;
+ 
+diff --git tcmalloc/stack_trace_table.cc tcmalloc/stack_trace_table.cc
+index 2a9623c5..5fa68483 100644
+--- tcmalloc/stack_trace_table.cc
++++ tcmalloc/stack_trace_table.cc
+@@ -90,6 +90,10 @@ void StackTraceTable::AddTrace(double sample_weight, const StackTrace& t) {
+       static_cast<Profile::Sample::GuardedStatus>(t.guarded_status);
+   s->sample.type = t.allocation_type;
+ 
++  // Somnia - we add the thread name to allocation samples.
++  static_assert(sizeof(s->sample.thread_name) == sizeof(t.thread_name));
++  memcpy(s->sample.thread_name, t.thread_name, sizeof(t.thread_name));
++
+   static_assert(kMaxStackDepth <= Profile::Sample::kMaxStackDepth,
+                 "Profile stack size smaller than internal stack sizes");
+   memcpy(s->sample.stack, t.stack,

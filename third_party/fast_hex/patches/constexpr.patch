@@ -1,0 +1,74 @@
+diff --git src/hex.cc src/hex.cc
+index 522449c..9b21419 100644
+--- src/hex.cc
++++ src/hex.cc
+@@ -99,8 +99,28 @@ static inline int8_t unhexBitManip(uint8_t x) {
+   return 9 * (x >> 6) + (x & 0xf);
+ }
+ 
+-static const __m256i _9 = _mm256_set1_epi16(9);
+-static const __m256i _15 = _mm256_set1_epi16(0xf);
++// AVX2 constants have dynamic initialisation so they have to be explicitly initialised before being
++// used, to control the initialisation order.
++static __m256i _9;
++static __m256i _15;
++static __m256i HEX_LUTR;
++static __m256i ROT2;
++
++inline void ensureVecConstantsAreInitialised() {
++  static bool initialised = false;
++  if(!initialised){
++    _9 = _mm256_set1_epi16(9);
++    _15 = _mm256_set1_epi16(0xf);
++    HEX_LUTR = _mm256_setr_epi8(
++      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
++      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f');
++    ROT2 = _mm256_setr_epi8(
++      -1, 0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14,
++      -1, 0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14
++    );
++    initialised = true;
++  }
++}
+ 
+ inline static __m256i unhexBitManip(const __m256i value) {
+   __m256i and15 = _mm256_and_si256(value, _15);
+@@ -128,9 +148,6 @@ inline static __m256i unhexBitManip(const __m256i value) {
+   return add;
+ }
+ 
+-static const __m256i HEX_LUTR = _mm256_setr_epi8(
+-  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+-  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f');
+ inline static __m256i hex(__m256i value) {
+   return _mm256_shuffle_epi8(HEX_LUTR, value);
+ }
+@@ -148,10 +165,6 @@ inline static __m256i nib2byte(__m256i a1, __m256i b1, __m256i a2, __m256i b2) {
+   return pck64;
+ }
+ 
+-static const __m256i ROT2 = _mm256_setr_epi8(
+-  -1, 0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14,
+-  -1, 0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14
+-);
+ // a -> [a >> 4, a & 0b1111]
+ inline static __m256i byte2nib(__m128i val) {
+   __m256i doubled = _mm256_cvtepu8_epi16(val);
+@@ -175,6 +188,8 @@ void decodeHexBMI(uint8_t* __restrict__ dest, const uint8_t* __restrict__ src, s
+ 
+ // len is number or dest bytes (i.e. half of src length)
+ void decodeHexVec(uint8_t* __restrict__ dest, const uint8_t* __restrict__ src, size_t len) {
++  ensureVecConstantsAreInitialised();
++
+   const __m256i A_MASK = _mm256_setr_epi8(
+     0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14, -1,
+     0, -1, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1, 12, -1, 14, -1);
+@@ -254,6 +269,8 @@ void encodeHex(uint8_t* __restrict__ dest, const uint8_t* __restrict__ src, size
+ #if defined(__AVX2__)
+ // len is number of src bytes
+ void encodeHexVec(uint8_t* __restrict__ dest, const uint8_t* __restrict__ src, size_t len) {
++  ensureVecConstantsAreInitialised();
++  
+   const __m128i* input128 = reinterpret_cast<const __m128i*>(src);
+   __m256i* output256 = reinterpret_cast<__m256i*>(dest);
+ 

@@ -1,0 +1,14 @@
+# libc++ has a false positive on LambdaThreadBarrier, as it does not support memory barriers.
+race:somnia::LambdaThreadBarrier
+
+# There is a false positive in dlclose, which is thread safe.
+race:somnia::compiler::DynamicLoadedProgram::~DynamicLoadedProgram()
+
+# moodycamel::ConcurrentQueue does not support TSAN.
+# https://github.com/cameron314/concurrentqueue/issues/254
+race:moodycamel::ConcurrentQueue
+
+# SignalHandler is based on backward::SignalHandling which is not signal safe.
+# We accept this risk since most of the time it does still work (and this code is only hit in a crash scenario anyways).
+# Perhaps in future we can refactor this to do the backtrace printing on an alternate thread (outside signal handler).
+signal:somnia::SignalHandler

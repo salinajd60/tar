@@ -1,0 +1,1 @@
+This is a file which, when included in a test's data directory, indicates the tests should be ran in parallel.

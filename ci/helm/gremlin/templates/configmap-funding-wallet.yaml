@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-gremlin-funding-wallet-cm
+  namespace: {{ .Values.namespace }}
+data:
+  keys.json: |-
+    {"ecdsa_key": "{{ .Values.gremlin.testUserSet.funding.walletEcdsaKey }}", "bls_key": "{{ .Values.gremlin.testUserSet.funding.walletEcdsaKey }}"}

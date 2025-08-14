@@ -1,0 +1,16 @@
+services: 
+  somnia-sentinel:
+    image: ${SENTINEL_IMAGE}
+    container_name: somnia-sentinel
+    volumes:
+    - ./volumes/sentinel/data:/data
+    command: [
+      "--node-urls", ${NODE_URLS},
+      "--check-interval", "${SENTINEL_CHECK_INTERVAL}",
+      "--stall-threshold", "${SENTINEL_STALL_THRESHOLD}",
+      "--startup-grace-period", "${SENTINEL_STARTUP_GRACE_PERIOD}",
+    ]
+    depends_on:
+${SENTINEL_DEPENDS_ON}
+    networks:
+      - somnia-net

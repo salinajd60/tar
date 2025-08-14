@@ -1,0 +1,15 @@
+diff --git eth/catalyst/tester.go eth/catalyst/tester.go
+index 0922ac0ba..9ef5fd5b0 100644
+--- eth/catalyst/tester.go
++++ eth/catalyst/tester.go
+@@ -76,8 +76,8 @@ func (tester *FullSyncTester) Start() error {
+ 				// Stop in case the target block is already stored locally.
+ 				if block := tester.backend.BlockChain().GetBlockByHash(tester.target); block != nil {
+ 					log.Info("Full-sync target reached", "number", block.NumberU64(), "hash", block.Hash())
+-					go tester.stack.Close() // async since we need to close ourselves
+-					return
++					// go tester.stack.Close() // async since we need to close ourselves
++					// return
+ 				}
+ 
+ 			case <-tester.closed:

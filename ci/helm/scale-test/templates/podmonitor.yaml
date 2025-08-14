@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: somnia-node-prom
+spec:
+  selector:
+    app: {{ .Release.Name }}-nodes
+  podMetricsEndpoints:
+  - path: /metrics
+    port: metrics
+    interval: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: somnia-loadtester-prom
+spec:
+  selector:
+    app: {{ .Release.Name }}-loadtester
+  podMetricsEndpoints:
+  - path: /metrics
+    port: loadmetrics
+    interval: 10s

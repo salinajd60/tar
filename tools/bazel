@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# We call the compiler_wrapper.sh as the CC compiler.
+WORKSPACE="$(dirname "$(realpath $0)")/.."
+export CC="$WORKSPACE/tools/compiler_wrapper.sh"
+
+# And call Bazel.
+${BAZEL_REAL} "$@"

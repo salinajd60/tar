@@ -1,0 +1,144 @@
+build --enable_runfiles
+build --experimental_cc_shared_library
+run --experimental_cc_shared_library
+test --experimental_cc_shared_library
+build --strip=never
+run --strip=never
+test --run_under //tools/test_runner
+
+build --incompatible_strict_action_env
+build --action_env CC=clang-19
+build --action_env CXX=clang++-19
+
+# Default the build version to a local build version.
+build --define SOMNIA_BUILD_VERSION=local_version
+
+# When we run tests in CI, we run with O1 by default, so the tests run quicker (but we still run in debug mode, debug asserts etc).
+build:ci-premerge --copt "-O1"
+
+build --cxxopt "-std=c++23"
+build --copt "-g"
+build --copt "-ggdb"
+build --linkopt "-ldl"
+build --copt "-mavx"
+build --copt "-mavx2"
+build --copt "-mbmi2"
+build --copt "-mmovbe"
+build --copt "-mpclmul"
+build --copt "-maes"
+build --copt "-mlzcnt"
+build --copt "-Wall"
+# This is recommended by TCMalloc to speed up deallocation.
+build --copt "-fsized-deallocation"
+build --compilation_mode dbg
+
+# Disallow redefining macros to protect against mixing `SOMNIA_PROTOCOL_VERSION` versions
+build --copt "-Werror=macro-redefined"
+
+# We expose all symbols in case they are used by Prism generated programs.
+build --linkopt "-rdynamic"
+
+# Allow an empty debug config (as this is the default).
+build:debug --compilation_mode dbg
+
+# Default to info logs in `bazel test`, to speed them up and make debugging in CI easier.
+test --test_env=SOMNIA_DEFAULT_TO_INFO_LOG=1
+
+# Use libc++, and link it statically.
+build --cxxopt "-stdlib=libc++"
+build --linkopt "-Wl,--push-state,-Bstatic"
+build --linkopt "-lc++"
+build --linkopt "-lc++abi"
+build --linkopt "-lunwind"
+build --linkopt "-lcrypto"
+build --linkopt "-lssl"
+build --linkopt "-Wl,--pop-state"
+
+# Required for valgrind
+build --copt "-gdwarf-4"
+
+build:release --compilation_mode opt
+build:release --copt "-O3"
+build:release --copt "-fno-omit-frame-pointer"
+
+# Use TCMalloc in release mode.
+build:tcmalloc --custom_malloc="@tcmalloc//tcmalloc"
+build:no_tcmalloc --custom_malloc="@bazel_tools//tools/cpp:malloc"
+build:release --config=tcmalloc
+
+build:asan --copt "-fsanitize=address"
+build:asan --linkopt "-fsanitize=address"
+build:asan --config=no_tcmalloc
+build:asan --test_timeout=900
+# Enable libc++ assertions.
+build:fuzztest --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+
+# Node test exceeds stdout limit on tsan. Set to 16x the default limit.
+build:tsan --experimental_ui_max_stdouterr_bytes 16777216
+build:tsan --test_timeout=900
+build:tsan --copt "-fsanitize=thread"
+build:tsan --linkopt "-fsanitize=thread"
+build:tsan --config=no_tcmalloc
+run:tsan --run_under="//tools/tsan"
+test:tsan --run_under="//tools/tsan"
+
+build:ubsan --test_timeout=900
+build:ubsan --copt "-fsanitize=undefined"
+build:ubsan --copt "-fsanitize=unsigned-integer-overflow"
+build:ubsan --copt "-fsanitize=signed-integer-overflow"
+build:ubsan --linkopt "-fsanitize=undefined"
+# `-fsanitize=function` does not work with JIT: https://github.com/llvm/llvm-project/issues/65253
+build:ubsan --copt "-fno-sanitize=function"
+build:ubsan --linkopt "-fno-sanitize=function"
+build:ubsan --linkopt "-lubsan"
+build:ubsan --config=no_tcmalloc
+run:ubsan --run_under="//tools/ubsan"
+test:ubsan --run_under="//tools/ubsan"
+
+# Enable UBSAN and ASAN when fuzzing.
+build:fuzztest --config=asan
+build:fuzztest --config=ubsan
+# Enable basic optimisations without entering release mode, as it speeds up fuzzing without disabling debug
+# assertions, while still allowing better debugging.
+build:fuzztest --copt "-O1"
+# These are copied from the generated FuzzTest bazelrc using
+# bazel run @com_google_fuzztest//bazel:setup_configs
+build:fuzztest --copt=-DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+build:fuzztest --copt=-fsanitize-coverage=inline-8bit-counters,trace-cmp,pc-table
+build:fuzztest --per_file_copt=common/.*,fuzztest/.*,centipede/.*,-centipede/.*fuzz_target,googletest/.*,googlemock/.*@-fsanitize-coverage=0
+
+# Thinkpol requires Ethereum gas model.
+build:thinkpol --define=testing_with_ethereum_gas_model=true
+
+# Prism does not support the ethereum gas model, even in tests.
+build:thinkpol_prism --define=testing_with_ethereum_gas_model=false
+
+# We listen for SOMNIA_STATIC_ANALYSE in tools/compiler_wrapper.sh, and run Clang's static
+# analyser when it is set.
+build:analyser --action_env=SOMNIA_STATIC_ANALYSE=1
+# Don't sandbox, so the reports can be accessed.
+build:analyser --spawn_strategy=standalone
+
+build:valgrind --run_under "valgrind --exit-on-first-error=yes --suppressions=/home/sam/dev/somnia/valgrind_suppressions.supp"
+build:valgrind --config=no_tcmalloc
+
+build:perf_stat --config=release
+run:perf_stat  --run_under="//tools/perf_stat"
+
+build:gdb --run_under "gdb -ex=r --args"
+
+build:fastdebug --compilation_mode dbg
+build:fastdebug --cxxopt "-O2"
+
+# Antithesis build configuration for instrumentation
+build:antithesis --config=release
+build:antithesis --copt="-fsanitize-coverage=trace-pc-guard"
+build:antithesis --copt="-g"
+build:antithesis --linkopt="-Wl,--build-id"
+build:antithesis --linkopt="-fsanitize-coverage=trace-pc-guard"
+build:antithesis --define=somnia_antithesis=true
+
+build:antithesis-tsan --config=antithesis
+build:antithesis-tsan --config=tsan
+run:antithesis-tsan --run_under="//tools/tsan"
+test:antithesis-tsan --run_under="//tools/tsan"

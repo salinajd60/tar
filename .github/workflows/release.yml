@@ -1,0 +1,214 @@
+---
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      build_config:
+        description: 'Build configuration to use'
+        required: false
+        default: 'release'
+        type: string
+
+env:
+  SOMNIA_BUILD_CONFIG: ${{ inputs.build_config }}
+
+jobs:
+  build-ci-container:
+    name: Build CI container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      pull-requests: read
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            docker:
+              - '.github/Dockerfile'
+
+      - name: Mount docker cache
+        uses: actions/cache@v4
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          path: "/tmp/.buildx-cache"
+          key: "docker-${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          version: v0.10.0
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          file: .github/Dockerfile
+          push: true
+          tags: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          cache-from: type=local,src=/tmp/.buildx-cache
+          cache-to: type=local,dest=/tmp/.buildx-cache,mode=max
+
+  upload-public-build:
+    name: Upload public build
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    environment: release
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      build-version: ${{ steps.get-build-version.outputs.build-version }}
+      binary-hash: ${{ steps.get-binary-hash.outputs.binary-hash }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Check signing key
+        id: check-signing-key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          # Don't print the signing key to the logs
+          set +x
+          # Check if signing key is valid base64
+          # If it is, output the secret, otherwise base64 encode it
+          # Make sure to mask the secret in the output
+          if echo "$SIGNING_KEY" | base64 -d > /dev/null 2>&1; then
+            echo "signing-key=$SIGNING_KEY" >> $GITHUB_OUTPUT
+          else
+            encoded_key=$(echo "$SIGNING_KEY" | base64 -w 0)
+            # check that encoded key is on one line, else fail fast because the mask will expose the secret
+            if [ "$(echo "$encoded_key" | wc -l)" -gt 1 ]; then
+              echo "Signing key is not on one line, failing fast"
+              exit 1
+            fi
+            echo "signing-key=$encoded_key" >> $GITHUB_OUTPUT
+            echo "::add-mask::$encoded_key"
+          fi
+
+      - name: Get build version
+        id: get-build-version
+        env:
+          BUILD_CI: true
+        run: |
+          source ./ci/includes/common.sh
+          build_version="$(createBuildVersion)-${SOMNIA_BUILD_CONFIG}"
+          echo "build-version=$build_version" >> $GITHUB_OUTPUT
+          echo "Build version: $build_version"
+
+      - name: Build and upload public somnia
+        env:
+          BUILD_PUBLIC: true
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          BUILD_SIGNING_KEY_BASE64: ${{ steps.check-signing-key.outputs.signing-key }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-publish-release.sh ${{ steps.get-build-version.outputs.build-version }}
+
+      - name: Get binary hash
+        id: get-binary-hash
+        run: |
+          if [ -f "binary.sha256" ]; then
+            echo "binary-hash=$(cat binary.sha256)" >> $GITHUB_OUTPUT
+          else
+            echo "binary-hash=unavailable" >> $GITHUB_OUTPUT
+          fi
+
+  upload-public-build-docker:
+    name: Upload public docker image
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: upload-public-build
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and upload public somnia Docker image
+        env:
+          BUILD_PUBLIC: true
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/publish-docker-release.sh ${{ needs.upload-public-build.outputs.build-version }}
+
+  notify:
+    needs:
+      - upload-public-build
+      - upload-public-build-docker
+    name: Notify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Send success notification
+        uses: rtCamp/action-slack-notify@v2
+        if: |
+          !cancelled() && !contains(needs.*.result, 'failure')
+        env:
+          SLACK_USERNAME: Somnia CI
+          SLACK_ICON_EMOJI: ":somnia:"
+          SLACK_COLOR: good
+          SLACK_TITLE: ":somnia: Release [success]"
+          SLACK_MESSAGE: |
+            - Build version: `${{ needs.upload-public-build.outputs.build-version }}`
+            - SHA256: `${{ needs.upload-public-build.outputs.binary-hash }}`
+            - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SLACK_WEBHOOK: ${{ secrets.TEAM_CHANNEL_SLACK_WEBHOOK_URL }}
+          SLACK_FOOTER: "Commit hash: `${{ github.event.workflow_run.head_sha || github.sha }}`"
+          MSG_MINIMAL: true
+
+      - name: Send failure notification
+        uses: rtCamp/action-slack-notify@v2
+        if: |
+          !cancelled() && contains(needs.*.result, 'failure')
+        env:
+          SLACK_USERNAME: Somnia CI
+          SLACK_ICON_EMOJI: ":somnia:"
+          SLACK_COLOR: "#B03A2E"
+          SLACK_TITLE: ":somnia: Release [failure]"
+          SLACK_MESSAGE: |
+            - Build version: `${{ needs.upload-public-build.outputs.build-version }}`
+            - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SLACK_WEBHOOK: ${{ secrets.TEAM_CHANNEL_SLACK_WEBHOOK_URL }}
+          SLACK_FOOTER: "Commit hash: `${{ github.event.workflow_run.head_sha || github.sha }}`"
+          MSG_MINIMAL: true

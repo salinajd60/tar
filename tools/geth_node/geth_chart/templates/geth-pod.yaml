@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ $.Release.Name }}-geth"
+  namespace: "{{ $.Values.namespace }}"
+spec:
+  volumes:
+  - name: data-pvc
+    persistentVolumeClaim:
+      claimName: "{{ $.Release.Name }}-geth-data-pvc"
+  initContainers:
+  - name: init
+    image: alpine:3
+    command: [ "/bin/sh", "-c", "apk add openssl && openssl rand -hex 32 > /mnt/geth-data/jwtsecret" ]
+    volumeMounts:
+    - name: data-pvc
+      mountPath: /mnt/geth-data
+  containers:
+  - name: geth
+    image: "{{ $.Values.geth.image.base }}:{{ $.Values.geth.image.version }}"
+    args: [
+      "--datadir", "/mnt/geth-data",
+      "--mainnet",
+      "--http",
+      "--synctarget", "0x539917da7d27aac766f1ea373d96835267041e90e5caa4334a8c49cff24c2cf6",
+      "--authrpc.jwtsecret", "/mnt/geth-data/jwtsecret",
+      "--http.api=eth,net,web3,txpool,miner,debug",
+      "--gcmode", "archive"
+    ]
+    ports:
+    - containerPort: 8545
+      name: http-api
+    volumeMounts:
+    - name: data-pvc
+      mountPath: /mnt/geth-data

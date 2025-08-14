@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ $.Release.Name }}-setup
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app: {{ $.Release.Name }}-setup
+spec:
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}-setup
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-setup
+        name: {{ $.Release.Name }}-setup
+    spec:
+      terminationGracePeriodSeconds: 1
+
+      # Allow these pods onto the somnia node pool
+      tolerations:
+      - key: somnia
+        operator: Equal
+        value: node
+        effect: NoSchedule
+
+      # And allow the setup daemon on the startup up nodes.
+      - key: startup-taint.cluster-autoscaler.kubernetes.io/node-setup
+        operator: Equal
+        value: value
+        effect: NoSchedule
+        
+      nodeSelector:
+        cloud.google.com/gke-nodepool: validator-pool
+
+      # This container runs the setup_node.sh script in a privileged container, which makes sure
+      # the node's huge pages have been allocated, along with other kernel parameters.
+      containers:
+        - image: ubuntu:22.04
+          name: setup
+          command: ["bash", "/root/scripts/setup-node.sh"]
+          env:
+            - name: NUM_HUGE_PAGES
+              value: {{ $.Values.numHugePages | quote }}
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: root-mount
+              mountPath: /root
+            - name: scripts
+              mountPath: /root/scripts
+
+      volumes:
+        - name: root-mount
+          hostPath:
+            path: /
+        - name: scripts
+          configMap:
+            name: {{ $.Release.Name }}-nodes-scripts
+            items:
+              - key: setup-node.sh
+                path: setup-node.sh
+                mode: 0777
+              - key: update-node-settings-on-host.sh
+                path: update-node-settings-on-host.sh
+                mode: 0777
+---

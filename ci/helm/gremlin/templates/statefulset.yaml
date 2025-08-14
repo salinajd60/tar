@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-gremlin
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "gremlin.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Delete
+    whenScaled: Delete
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: "{{ .Release.Name }}"
+  template:
+    metadata:
+      labels:
+        {{- include "gremlin.labels" . | nindent 8 }}
+      {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: test-user-set
+          emptyDir: {}
+        - name: funding-wallet
+          configMap:
+            name: {{ .Release.Name }}-gremlin-funding-wallet-cm
+            items:
+              - key: keys.json
+                path: keys.json
+      initContainers:
+        - name: fetch-transaction-log
+          image: google/cloud-sdk:slim
+          command:
+            - gcloud
+            - storage
+            - cp
+            - --no-clobber
+            - "{{ .Values.gremlin.transactionLog.gcsPath }}"
+            - "{{ .Values.gremlin.transactionLog.path }}"
+          volumeMounts:
+            - name: transaction-log-data
+              mountPath: /data/log
+        - name: create-test-user-set
+          image: "{{ include "gremlin.image" . }}"
+          args:
+            - "test"
+            - "create-test-user-set"
+            - "--num-test-users={{ .Values.gremlin.testUserSet.createNumUsers }}"
+            - "--output-path={{ .Values.gremlin.testUserSet.path }}"
+          volumeMounts:
+            - name: test-user-set
+              mountPath: /data/user_set
+        - name: fund-test-users
+          image: "{{ include "gremlin.image" . }}"
+          args:
+            - "test"
+            - "fund-test-user-set"
+            - "--rpc-websocket-url={{ .Values.gremlin.rpcWebsocketUrl }}"
+            - "--wallet-keys-path={{ .Values.gremlin.testUserSet.funding.walletKeysPath }}"
+            - "--test-user-set-path={{ .Values.gremlin.testUserSet.path }}"
+            - "--value-per-account={{ .Values.gremlin.testUserSet.funding.valuePerAccount }}"
+            {{- if .Values.gremlin.testUserSet.startIndex }}
+            - "--account-start-index={{ .Values.gremlin.testUserSet.startIndex }}"
+            {{- end }}
+            - "--num-accounts={{ .Values.gremlin.testUserSet.createNumUsers }}"
+          volumeMounts:
+            - name: test-user-set
+              mountPath: /data/user_set
+              readOnly: true
+            - name: funding-wallet
+              mountPath: {{ .Values.gremlin.testUserSet.funding.walletKeysPath }}
+              subPath: keys.json
+              readOnly: true
+      containers:
+        - name: gremlin
+          image: "{{ include "gremlin.image" . }}"
+          imagePullPolicy: IfNotPresent
+          args:
+            - "test"
+            - "gremlin"
+            - "--rpc-websocket-url={{ .Values.gremlin.rpcWebsocketUrl }}"
+            - "--test-user-set={{ .Values.gremlin.testUserSet.path }}"
+            - "--test-user-set-start-index={{ .Values.gremlin.testUserSet.startIndex }}"
+            {{- if .Values.gremlin.testUserSet.useNumUsers }}
+            - "--test-user-set-num-users={{ .Values.gremlin.testUserSet.useNumUsers }}"
+            {{- end }}
+            - "--transaction-log={{ .Values.gremlin.transactionLog.path }}"
+            - "--log-info-interval={{ .Values.gremlin.transactionLog.infoIntervalSeconds }}"
+            - "--parameters-preset={{ .Values.gremlin.testUserSet.parametersPreset }}"
+          volumeMounts:
+            - name: test-user-set
+              mountPath: /data/user_set
+              readOnly: true
+            - name: transaction-log-data
+              mountPath: /data/log
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+  volumeClaimTemplates:
+  - metadata:
+      name: transaction-log-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      storageClassName: {{ .Values.storage.transactionLog.storageClass }}
+      resources:
+        requests:
+          storage: {{ .Values.storage.transactionLog.size }} 

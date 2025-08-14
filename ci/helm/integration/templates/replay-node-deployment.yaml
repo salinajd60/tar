@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-replay-node
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app: {{ $.Release.Name }}-replay-node
+spec:
+  activeDeadlineSeconds: {{ $.Values.uninstallSeconds }}
+  # Don't retry if the script fails.
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-replay-node
+        name: {{ $.Release.Name }}-replay-node
+      annotations:
+        "cluster-autoscaler.kubernetes.io/safe-to-evict": "false"
+    spec:
+      terminationGracePeriodSeconds: 1
+      restartPolicy: Never
+      # Allow these pods onto the somnia node pool
+      tolerations:
+      - key: somnia
+        operator: Equal
+        value: node
+        effect: NoSchedule
+
+      # We allow the test to run on nodes which haven't been setup for scale as this is not
+      # a performance test.
+      - key: startup-taint.cluster-autoscaler.kubernetes.io/node-setup
+        operator: Equal
+        value: value
+        effect: NoSchedule
+
+      nodeSelector:
+        cloud.google.com/gke-nodepool: validator-pool
+
+      # Don't rely on the default service account, even though we don't (currently) need any permissions.
+      serviceAccountName: {{ .Release.Name }}-replay-node
+
+      # This is then the container for the node itself.
+      containers:
+        - name: node
+          image: "{{ $.Values.containerRegistryURL }}/{{ $.Values.somniaImageName }}:{{ $.Values.imageTag }}"
+          imagePullPolicy: Always
+          command: [ '/scripts/start-replay-node.sh' ]
+          ports:
+          - name: metrics
+            containerPort: 9004
+          volumeMounts:
+            - mountPath: /scripts
+              name: scripts
+
+          # The below capability is required to allow debugging with GDB and permission to run perf
+          securityContext:
+            privileged: true
+            capabilities:
+              add:
+                - SYS_PTRACE
+                - SYS_ADMIN
+
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $.Release.Name }}-node-scripts
+            items:
+              - key: start-replay-node.sh
+                path: start-replay-node.sh
+                mode: 0777

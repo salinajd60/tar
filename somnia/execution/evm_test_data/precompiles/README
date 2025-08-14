@@ -1,0 +1,17 @@
+# EVM Test Data
+
+The test files were obtained from [go-ethereum](https://github.com/ethereum/go-ethereum/tree/master/core/vm/testdata/precompiles).
+
+These tests are loaded and run in `../evm_precompile_test.cc`.
+
+## Running EVM Precompile Tests
+
+You can run these tests via Bazel:
+
+```
+bazel test //somnia/execution:evm_precompile_test
+```
+
+## Adding EVM Precompile Tests
+
+When adding an EVM-adapted precompile, we should also support running its [EVM tests](https://github.com/ethereum/go-ethereum/tree/master/core/vm/testdata/precompiles), if any.

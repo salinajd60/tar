@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: gremlin
+description: A Helm chart for deploying Gremlin as a persistent deployment
+type: application
+version: 0.0.0
+appVersion: 0.0.0

@@ -1,0 +1,23 @@
+services:
+  somnia-gremlin-${GREMLIN_INDEX}:  
+    image: ${SOMNIA_IMAGE}
+    container_name: somnia-gremlin-${GREMLIN_INDEX}
+    user: "${DOCKER_USER:-root}"
+    volumes:
+    - ./volumes/gremlin_${GREMLIN_INDEX}/data:/data
+    - ./shared/${TEST_USER_SET_PATH}:/${TEST_USER_SET_PATH}
+    - ./shared/${TRANSACTION_LOG_FILE}:/${TRANSACTION_LOG_FILE}
+    command: [
+      "test", "gremlin",
+      "--protocol-parameters.chain-id", "${CHAIN_ID}",
+      "--rpc-websocket-url", "${RPC_WEBSOCKET_URL}",
+      "--log-info-interval", "${LOG_INFO_INTERVAL_SECONDS}",
+      "--test-user-set-start-index", "${TEST_USER_SET_START_INDEX}",
+      "--test-user-set-num-users", "${TEST_USER_SET_NUM_USERS}",
+      "--test-user-set", "/${TEST_USER_SET_PATH}",
+      "--transaction-log", "/${TRANSACTION_LOG_FILE}"
+    ]
+    networks:
+      - somnia-net
+    depends_on:
+      - somnia-node-${GREMLIN_INDEX}

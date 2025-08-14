@@ -1,0 +1,387 @@
+---
+name: Premerge
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+
+env:
+  BUILD_CONFIG_TO_PUSH: "asan"
+
+jobs:
+  build-ci-container:
+    name: Build CI container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      pull-requests: read
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            docker:
+              - '.github/Dockerfile'
+
+      - name: Mount docker cache
+        uses: actions/cache@v4
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          path: "/tmp/.buildx-cache"
+          key: "docker-${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          version: v0.10.0
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          file: .github/Dockerfile
+          push: true
+          tags: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          cache-from: type=local,src=/tmp/.buildx-cache
+          cache-to: type=local,dest=/tmp/.buildx-cache,mode=max
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Lint somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/lint-check.sh
+
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Mount bazel cache
+        uses: actions/cache@v4
+        with:
+          save-always: true
+          # On `main` we build a clean Bazel cache, so it is picked up for new feature branches.
+          lookup-only: ${{ github.ref == 'refs/heads/main' }}
+          path: "/home/runner/.cache/bazel"
+          key: bazel-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            bazel-${{ github.ref_name }}
+            bazel
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and test somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-test.sh
+
+  build-asan:
+    name: Build and test with ASAN
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and test somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          BUILD_ASAN: 1
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-test.sh
+
+  build-tsan:
+    name: Build and test with TSAN
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and test somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          BUILD_TSAN: 1
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-test.sh
+
+  build-ubsan:
+    name: Build and test with UBSAN
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and test somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          BUILD_UBSAN: 1
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-test.sh
+
+  build-fuzzers:
+    name: Run fuzzers
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 120
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Run fuzzers
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/run-all-fuzzers.sh
+
+  ethereum-tests:
+    name: Run Ethereum tests
+    # We run on a smaller machine as this is a very long, single threaded, test.
+    runs-on: ubuntu-latest-4
+    timeout-minutes: 240
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and test somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/run-ethereum-tests.sh
+
+  fluffy:
+    name: Run Fluffy
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 120
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Run Fluffy
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/run-fluffy.sh
+
+  upload-build-docker:
+    name: Upload build to docker
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    if: github.ref == 'refs/heads/main' # Only run on main
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build and upload somnia
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          SOMNIA_BUILD_CONFIG: ${{ env.BUILD_CONFIG_TO_PUSH }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/docker/binaries/build-and-push-somnia.sh
+
+  run-hive:
+    name: Run hive integration tests
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs:
+      - build-ci-container
+      - upload-build-docker
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Run hive integration tests
+        env:
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+          BUILD_SKIP_IMAGE_BUILD: 1
+          SOMNIA_BUILD_CONFIG: ${{ env.BUILD_CONFIG_TO_PUSH }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/hive/run-hive.sh
+
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hive-results
+          path: ./ci/hive/results

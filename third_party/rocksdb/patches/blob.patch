@@ -1,0 +1,18 @@
+diff --git db/compaction/compaction_iterator.cc db/compaction/compaction_iterator.cc
+index 1b69a9ecf..859dd9064 100644
+--- db/compaction/compaction_iterator.cc
++++ db/compaction/compaction_iterator.cc
+@@ -1167,6 +1167,13 @@ void CompactionIterator::GarbageCollectBlobIfNeeded() {
+     return;
+   }
+ 
++  // Somnia - RocksDB normally runs blob GC during normal compaction, but we instead only want
++  // to run blob GC for blobs that have high garbage ratio. This happens in
++  // VersionStorageInfo::ComputeFilesMarkedForForcedBlobGC
++  if(!SOMNIA_RUN_BLOB_GC_DURING_NORMAL_COMPACTION) {
++    return;
++  }
++
+   // GC for integrated BlobDB
+   if (compaction_->enable_blob_garbage_collection()) {
+     TEST_SYNC_POINT_CALLBACK(

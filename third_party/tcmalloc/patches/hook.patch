@@ -1,0 +1,54 @@
+diff --git tcmalloc/common.h tcmalloc/common.h
+index 0fbc30da..56aab531 100644
+--- tcmalloc/common.h
++++ tcmalloc/common.h
+@@ -225,6 +225,11 @@ inline constexpr bool IsExpandedSizeClass(unsigned size_class) {
+   return kHasExpandedClasses && (size_class >= kExpandedClassesStart);
+ }
+ 
++// Somnia
++#if 1
++inline constexpr size_t kMinSystemAlloc = 1 << 30;
++inline constexpr size_t kMinMmapAlloc = 1 << 30;
++#else
+ #if !defined(TCMALLOC_INTERNAL_SMALL_BUT_SLOW)
+ // Always allocate at least a huge page
+ inline constexpr size_t kMinSystemAlloc = kHugePageSize;
+@@ -237,6 +242,7 @@ inline constexpr size_t kMinSystemAlloc = 2 << 20;
+ // both x86 (2MiB) and Power (16MiB)
+ inline constexpr size_t kMinMmapAlloc = 32 << 20;
+ #endif
++#endif
+ 
+ static_assert(kMinMmapAlloc % kMinSystemAlloc == 0,
+               "Minimum mmap allocation size is not a multiple of"
+diff --git tcmalloc/system-alloc.cc tcmalloc/system-alloc.cc
+index c0115ebc..ea39e3b9 100644
+--- tcmalloc/system-alloc.cc
++++ tcmalloc/system-alloc.cc
+@@ -90,6 +90,12 @@ extern "C" int madvise(caddr_t, size_t, int);
+ #include <linux/mempolicy.h>
+ #endif
+ 
++// Somnia
++extern "C" {
++  void* SomniaTCMallocMMAPWrapper(void* address, size_t length, int prot, int flags,
++                  int fd, off_t offset, bool is_normal_allocation);
++}
++
+ GOOGLE_MALLOC_SECTION_BEGIN
+ namespace tcmalloc {
+ namespace tcmalloc_internal {
+@@ -695,7 +701,11 @@ void* MmapAligned(size_t size, size_t alignment, const MemoryTag tag) {
+     TC_ASSERT_EQ(GetMemoryTag(hint), tag);
+     int flags = MAP_PRIVATE | MAP_ANONYMOUS | map_fixed_noreplace_flag;
+ 
+-    void* result = mmap(hint, size, PROT_NONE, flags, -1, 0);
++    // Somnia
++    bool is_normal_allocation = tag == MemoryTag::kNormalP0 || tag == MemoryTag::kNormalP1 || tag == MemoryTag::kNormal;
++    void* result = SomniaTCMallocMMAPWrapper(hint, size, PROT_NONE, flags, -1, 0, is_normal_allocation);
++//    void* result = mmap(hint, size, PROT_NONE, flags, -1, 0);
++
+     if (result == hint) {
+       if (numa_partition.has_value()) {
+         BindMemory(result, size, *numa_partition);

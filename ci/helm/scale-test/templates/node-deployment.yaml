@@ -1,0 +1,123 @@
+{{- $replicaIndexLoop := untilStep (int $.Values.firstValidatorIndex) (int (add (int $.Values.firstValidatorIndex) (int $.Values.numNodes))) 1 -}}
+{{- range $replicaIndex := $replicaIndexLoop }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-nodes-{{ $replicaIndex }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app: {{ $.Release.Name }}-nodes
+    replicaindex: {{ $replicaIndex | quote }}
+spec:
+  activeDeadlineSeconds: {{ $.Values.uninstallSeconds }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-nodes
+        name: {{ $.Release.Name }}-nodes
+        replicaindex: {{ $replicaIndex | quote }}
+      annotations:
+        "cluster-autoscaler.kubernetes.io/safe-to-evict": "false"
+    spec:
+      terminationGracePeriodSeconds: 1
+      restartPolicy: Never
+      # Allow these pods onto the somnia node pool
+      tolerations:
+      - key: somnia
+        operator: Equal
+        value: node
+        effect: NoSchedule
+      nodeSelector:
+        cloud.google.com/gke-nodepool: validator-pool
+
+      serviceAccountName: {{ $.Release.Name }}-scale-test
+
+      # This is then the container for the node itself.
+      containers:
+        - name: node
+          image: "{{ $.Values.containerRegistryURL }}/{{ $.Values.somniaImageName }}:{{ $.Values.imageTag }}"
+          imagePullPolicy: Always
+          command: [ '/scripts/start-node.sh' ]
+          ports:
+          - name: metrics
+            containerPort: {{ $.Values.metricsPort }}
+          - containerPort: {{ $.Values.protocolPort }}
+            hostPort: {{ $.Values.protocolPort }}
+            protocol: TCP
+            name: protocol
+          - containerPort: {{ $.Values.dataPort }}
+            hostPort: {{ $.Values.dataPort }}
+            protocol: TCP
+            name: data
+          - containerPort: {{ $.Values.apiHttpPort }}
+            hostPort: {{ $.Values.apiHttpPort }}
+            protocol: TCP
+            name: apihttp
+          - containerPort: {{ $.Values.apiWebsocketPort }}
+            hostPort: {{ $.Values.apiWebsocketPort }}
+            protocol: TCP
+            name: apiws
+
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: PROTOCOL_PORT
+              value: {{ $.Values.protocolPort | quote }}
+            - name: DATA_PORT
+              value: {{ $.Values.dataPort | quote }}
+            - name: API_HTTP_PORT
+              value: {{ $.Values.apiHttpPort | quote }}
+            - name: API_WEBSOCKET_PORT
+              value: {{ $.Values.apiWebsocketPort | quote }}
+            - name: METRICS_PORT
+              value: {{ $.Values.metricsPort | quote }}
+            - name: VALIDATOR_INDEX
+              value: {{ $replicaIndex | quote }}
+            - name: USE_EXTERNAL_IP
+              value: {{ $.Values.useExternalIp | quote }}
+            - name: FIRST_NODE_HOSTNAME
+              value: {{ $.Values.firstNodeHostname }}
+            - name: RELEASE_NAME
+              value: {{ $.Release.Name }}
+            - name: NUM_TEST_ACCOUNTS
+              value: {{ $.Values.numTestAccounts | quote }}
+            - name: NUM_VALIDATORS
+              value: {{ $.Values.totalNumValidators | quote }}
+            - name: LEDGER_BLOCKS_PER_EPOCH
+              value: {{ $.Values.ledgerBlocksPerEpoch | quote }}
+
+          # The below capability is required to allow debugging with GDB and permission to run perf
+          securityContext:
+            privileged: true
+            capabilities:
+              add:
+                - SYS_PTRACE
+                - SYS_ADMIN
+
+          resources:
+            requests:
+              # We request no memory, instead using huge pages, and eating into the surples non-huge-page memory
+              # on the host if needed (e.g. in kernel memory).
+              memory: 0Mi
+              hugepages-1Gi: {{ $.Values.numHugePages }}Gi
+            limits:
+              hugepages-1Gi: {{ $.Values.numHugePages }}Gi
+          
+          volumeMounts:
+            - mountPath: /scripts
+              name: scripts
+
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $.Release.Name }}-nodes-scripts
+            items:
+              - key: start-node.sh
+                path: start-node.sh
+                mode: 0777
+        - name: shared-dir
+          emptyDir: {}
+---
+{{- end }}

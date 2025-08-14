@@ -1,0 +1,13 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-nodes-scripts
+  namespace: {{ .Values.namespace }}
+  labels:
+    helmRelease: {{ .Release.Name }}
+    helmRevision: '{{ .Release.Revision }}'
+data:
+{{/* Scan the scripts directory and add each script to this ConfigMap */}}
+{{/* e.g. The script at scripts/init-runtime.sh is added to the ConfigMap under the init-runtime.sh */}}
+{{ (.Files.Glob "scripts/*").AsConfig | indent 2 }}

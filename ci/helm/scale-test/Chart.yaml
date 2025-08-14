@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: nodes
+description: A helm chart for deploying a Somnia scale test
+type: application
+version: 0.0.0
+appVersion: 0.0.0

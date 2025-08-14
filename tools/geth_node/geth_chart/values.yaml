@@ -1,0 +1,6 @@
+namespace: default
+
+geth:
+  image:
+    base: "europe-docker.pkg.dev/somnia-global-infra/containers/geth-patched"
+    version: "somnia-b2d8a61c2a4e9fc-dirty-1731675157"

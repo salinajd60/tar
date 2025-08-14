@@ -1,0 +1,59 @@
+load("@bazel_skylib//lib:versions.bzl", "versions")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# Ensure we are using Bazelisk.
+versions.check(
+    maximum_bazel_version = "7.2.1",
+    minimum_bazel_version = "7.2.1",
+)
+
+http_archive(
+    name = "aspect_rules_sol",
+    patches = ["//third_party/aspect_rules_sol/patches:version.patch"],
+    sha256 = "7be6131ee323029d01c8bd1b0ab45f19cc2163d77e811ac59f7df1ecfbfd1524",
+    strip_prefix = "rules_sol-23831f4cd5f1d35357b46d43d65880d32bcc0a39",
+    url = "https://github.com/aspect-build/rules_sol/archive/23831f4cd5f1d35357b46d43d65880d32bcc0a39.tar.gz",
+)
+
+######################
+# rules_sol setup    #
+######################
+load("@aspect_rules_sol//sol:repositories.bzl", "LATEST_VERSION", "rules_sol_dependencies", "sol_register_toolchains")
+
+# Fetches the rules_sol dependencies.
+# If you want to have a different version of some dependency,
+# you should fetch it *before* calling this.
+# Alternatively, you can skip calling this function, so long as you've
+# already fetched all the dependencies.
+rules_sol_dependencies()
+
+sol_register_toolchains(
+    name = "solc",
+    sol_version = LATEST_VERSION,
+)
+
+http_archive(
+    name = "openzeppelin-contracts",
+    build_file = "//third_party/openzeppelin:BUILD",
+    sha256 = "30600e9dc4dd7d9089c5f2ae78aedfdb764349ae15647190c792afd07123e2c2",
+    strip_prefix = "openzeppelin-contracts-5.1.0",
+    url = "https://github.com/OpenZeppelin/openzeppelin-contracts/archive/refs/tags/v5.1.0.zip",
+)
+
+http_archive(
+    name = "somnia_protocol_contracts",
+    build_file = "//third_party/somnia_protocol_contracts:BUILD",
+    sha256 = "c007913c72037abdabad0a5b2830fd24e4d17a9cf3ed11e8efe377134e453fa5",
+    strip_prefix = "somnia-protocol-022c2cdf3bb5b96a43420c5bc00c0032212e6d89",
+    url = "https://storage.googleapis.com/somnia-test-assets/protocol_contracts/somnia-protocol-022c2cdf3bb5b96a43420c5bc00c0032212e6d89.zip",
+)
+
+##################
+# Ethereum tests #
+##################
+load("//tools/build_rules:unpack_local_archive.bzl", "unpack_local_archive")
+
+unpack_local_archive(
+    name = "adapted_ethereum_tests",
+    src = "//tools/ethereum_tests:adapted_ethereum_tests.tar.gz",
+)

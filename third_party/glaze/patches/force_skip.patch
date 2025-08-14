@@ -1,0 +1,44 @@
+diff --git include/glaze/core/common.hpp include/glaze/core/common.hpp
+index 3298cc59..bdc6b623 100644
+--- include/glaze/core/common.hpp
++++ include/glaze/core/common.hpp
+@@ -577,9 +577,18 @@ namespace glz
+ 
+ namespace glz::detail
+ {
++   template<typename T>
++   struct custom_skip_member {
++      static constexpr bool kIsCustom = false;
++   };
++
+    template <opts Opts, class Value>
+    [[nodiscard]] GLZ_ALWAYS_INLINE constexpr bool skip_member(const Value& value) noexcept
+    {
++      if constexpr (custom_skip_member<Value>::kIsCustom) {
++         return custom_skip_member<Value>::skip_member(value);
++      }
++      
+       if constexpr (null_t<Value> && Opts.skip_null_members) {
+          if constexpr (always_null_t<Value>)
+             return true;
+diff --git include/glaze/json/write.hpp include/glaze/json/write.hpp
+index 475ff640..83f9e391 100644
+--- include/glaze/json/write.hpp
++++ include/glaze/json/write.hpp
+@@ -1689,13 +1689,13 @@ namespace glz
+                                  };
+ 
+                                  if constexpr (nullable_wrapper<val_t>) {
+-                                    return !bool(element()(value).val);
++                                    return skip_member<Opts>(element()(value).val);
+                                  }
+                                  else if constexpr (nullable_value_t<val_t>) {
+-                                    return !get_member(value, element()).has_value();
++                                    return skip_member<Opts>(get_member(value, element()));
+                                  }
+                                  else {
+-                                    return !bool(get_member(value, element()));
++                                    return skip_member<Opts>(get_member(value, element()));
+                                  }
+                               }();
+                               if (is_null) return;

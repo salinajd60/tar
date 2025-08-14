@@ -1,0 +1,47 @@
+# Config for local Prometheus.
+
+global:
+  scrape_interval: 5s # Set the scrape interval to every 5 seconds. Default is every 1 minute.
+  evaluation_interval: 5s # Evaluate rules every 5 seconds. The default is every 1 minute.
+  # scrape_timeout is set to the global default (10s).
+
+# The metric ports below should match ones given in `run_locally.sh`.
+# We scrape 10 metric ports each off of the node and loadtesters. This should be enough for all things running locally.
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: [
+            # This is the default port value in `local_parameters`.
+            "localhost:9004",
+            # These ports are assigned to the nodes in `ci/run_local_deployment.sh`
+            "localhost:8500",
+            "localhost:8501",
+            "localhost:8502",
+            "localhost:8503",
+            "localhost:8504",
+            "localhost:8505",
+            "localhost:8506",
+            "localhost:8507",
+            "localhost:8508",
+            "localhost:8509",
+          ]
+        labels:
+          container: "node"
+
+  - job_name: loadtester
+    static_configs:
+      - targets: [
+            # These ports are assigned to the load testers in `ci/run_local_deployment.sh`
+            "localhost:8900",
+            "localhost:8901",
+            "localhost:8902",
+            "localhost:8903",
+            "localhost:8904",
+            "localhost:8905",
+            "localhost:8906",
+            "localhost:8907",
+            "localhost:8908",
+            "localhost:8909",
+          ]
+        labels:
+          container: "loadtester"

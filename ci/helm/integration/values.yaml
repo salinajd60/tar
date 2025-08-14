@@ -1,0 +1,14 @@
+# The namespace to run everything under
+namespace: default
+
+# The registry containing the somnia docker images.
+containerRegistryURL: "europe-docker.pkg.dev/somnia-global-infra/containers"
+
+# The name of the images to use.
+somniaImageName: somnia
+
+# The image version for the image to use.
+imageTag: ''
+
+# After this time, the pods will stop and the helm chart will be uninstalled.
+uninstallSeconds: 3600

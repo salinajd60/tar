@@ -1,0 +1,351 @@
+###############################################################################
+# Bazel now uses Bzlmod by default to manage external dependencies.
+# Please consider migrating your external dependencies from WORKSPACE to MODULE.bazel.
+#
+# For more details, please check https://github.com/bazelbuild/bazel/issues/18958
+###############################################################################
+module(
+    name = "somnia",
+)
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+bazel_dep(name = "rules_cc", version = "0.0.9")
+bazel_dep(name = "rules_proto", version = "6.0.2")
+bazel_dep(name = "bazel_skylib", version = "1.6.1")
+bazel_dep(name = "abseil-cpp", version = "20240722.0", repo_name = "com_google_absl")
+bazel_dep(name = "google_benchmark", version = "1.8.5", repo_name = "gbenchmark")
+bazel_dep(name = "prometheus-cpp", version = "1.2.4", repo_name = "com_github_jupp0r_prometheus_cpp")
+bazel_dep(name = "zstd", version = "1.5.6")
+bazel_dep(name = "googletest", version = "1.15.2", repo_name = "com_google_googletest")
+bazel_dep(name = "gflags", version = "2.2.2", repo_name = "com_github_gflags_gflags")
+bazel_dep(name = "magic_enum", version = "0.9.6")
+bazel_dep(name = "fmt", version = "11.0.2")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "re2", version = "2024-07-02.bcr.1", repo_name = "com_googlesource_code_re2")
+
+bazel_dep(name = "hedron_compile_commands", dev_dependency = True)
+git_override(
+    module_name = "hedron_compile_commands",
+    # This commit is the commit of a PR that fixes a bug with compile commands extractor and Bazel 7.2
+    # We can swap back to a main commit when this PR get's merged
+    # PR#209 here: https://github.com/hedronvision/bazel-compile-commands-extractor/pull/209
+    commit = "4f5eea2f2108651754e1d4b8a9568025fdcb1be9",
+    remote = "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
+)
+
+http_archive(
+    name = "spdlog",
+    build_file = "//third_party/spdlog:BUILD",
+    sha256 = "1586508029a7d0670dfcb2d97575dcdc242d3868a259742b69f100801ab4e16b",
+    strip_prefix = "spdlog-1.14.1",
+    url = "https://github.com/gabime/spdlog/archive/v1.14.1.tar.gz",
+)
+
+http_archive(
+    name = "rocksdb",
+    build_file = "//third_party/rocksdb:BUILD",
+    patches = [
+        "//third_party/rocksdb/patches:blob.patch",
+        "//third_party/rocksdb/patches:readonly.patch",
+    ],
+    sha256 = "126c8409e98a3acea57446fb17faf22767f8ac763a4516288dd7c05422e33df2",
+    strip_prefix = "rocksdb-9.9.3",
+    url = "https://github.com/facebook/rocksdb/archive/v9.9.3.tar.gz",
+)
+
+http_archive(
+    name = "libuv",
+    build_file = "//third_party/libuv:BUILD",
+    sha256 = "54e1e108c54b2d1dcaee0d16721385404fc95cc2a2cd2deb51e3529c202d6455",
+    strip_prefix = "libuv-1.51.0",
+    url = "https://github.com/libuv/libuv/archive/refs/tags/v1.51.0.zip",
+)
+
+http_archive(
+    name = "bls_signatures",
+    build_file = "//third_party/bls_signatures:BUILD",
+    sha256 = "593855ecf70861aa3a3970590dd8f806174469b2ca2f9da8cac8e89ba1612ff7",
+    strip_prefix = "bls-signatures-2.0.2",
+    url = "https://github.com/Chia-Network/bls-signatures/archive/refs/tags/2.0.2.zip",
+)
+
+http_archive(
+    name = "blst",
+    build_file = "//third_party/blst:BUILD",
+    sha256 = "95d0b126feed8dd0e9c22b797bce7a5d3c61342c1896dc51e19e948ec31fe7d4",
+    strip_prefix = "blst-0.3.11",
+    url = "https://github.com/supranational/blst/archive/refs/tags/v0.3.11.zip",
+)
+
+http_archive(
+    name = "readerwriterqueue",
+    build_file = "//third_party/readerwriterqueue:BUILD",
+    sha256 = "fc68f55bbd49a8b646462695e1777fb8f2c0b4f342d5e6574135211312ba56c1",
+    strip_prefix = "readerwriterqueue-1.0.6",
+    url = "https://github.com/cameron314/readerwriterqueue/archive/refs/tags/v1.0.6.tar.gz",
+)
+
+http_archive(
+    name = "moodycamel_concurrent_queue",
+    build_file = "//third_party/moodycamel_concurrent_queue:BUILD",
+    sha256 = "87fbc9884d60d0d4bf3462c18f4c0ee0a9311d0519341cac7cbd361c885e5281",
+    strip_prefix = "concurrentqueue-1.0.4",
+    url = "https://github.com/cameron314/concurrentqueue/archive/refs/tags/v1.0.4.tar.gz",
+)
+
+http_archive(
+    name = "blake3",
+    build_file = "//third_party/blake3:BUILD",
+    sha256 = "d59f79f4e0e0d7b5d2c480efe29d78eb265aea6a5d66c1d287e8f7367e5f02ca",
+    strip_prefix = "BLAKE3-1.5.0",
+    url = "https://github.com/BLAKE3-team/BLAKE3/archive/refs/tags/1.5.0.zip",
+)
+
+http_archive(
+    name = "blake2",
+    build_file = "//third_party/blake2:BUILD",
+    sha256 = "c576f891fe9fd4ef3186b3fb941c35da9e139bff3ec2a3aa08ccc59d95e62aad",
+    strip_prefix = "BLAKE2-20190724",
+    url = "https://github.com/BLAKE2/BLAKE2/archive/refs/tags/20190724.zip",
+)
+
+http_archive(
+    name = "llhttp",
+    build_file = "//third_party/llhttp:BUILD",
+    sha256 = "e1b1cb03efcf4238bcf688064085df63fe258a7785086e0bdd1794bd2486dca5",
+    strip_prefix = "llhttp-release-v9.2.1",
+    url = "https://github.com/nodejs/llhttp/archive/refs/tags/release/v9.2.1.zip",
+)
+
+http_archive(
+    name = "secp256k1",
+    build_file = "//third_party/secp256k1:BUILD",
+    sha256 = "5785e291cbb8e03b710150de4af5506734f7c6d011a12abcd66d990b7035b652",
+    strip_prefix = "secp256k1-0.4.1",
+    url = "https://github.com/bitcoin-core/secp256k1/archive/refs/tags/v0.4.1.zip",
+)
+
+http_archive(
+    name = "backward_cpp",
+    build_file = "//third_party/backward_cpp:BUILD",
+    sha256 = "9b07e12656ab9af8779a84e06865233b9e30fadbb063bf94dd81d318081db8c2",
+    strip_prefix = "backward-cpp-1.6",
+    url = "https://github.com/bombela/backward-cpp/archive/refs/tags/v1.6.zip",
+)
+
+http_archive(
+    name = "glaze",
+    build_file = "//third_party/glaze:BUILD",
+    integrity = "sha256-e4he7eeotgiPPLjeNcOmEs3QQlRuY/7gP9swSzQ0C88=",
+    patches = [
+        "//third_party/glaze/patches:reflection.patch",
+        "//third_party/glaze/patches:force_skip.patch",
+    ],
+    strip_prefix = "glaze-4.4.3",
+    url = "https://github.com/stephenberry/glaze/archive/refs/tags/v4.4.3.zip",
+)
+
+http_archive(
+    name = "tcmalloc",
+    patches = [
+        "//third_party/tcmalloc/patches:fix_build.patch",
+        "//third_party/tcmalloc/patches:fix_destructor.patch",
+        "//third_party/tcmalloc/patches:hook.patch",
+        "//third_party/tcmalloc/patches:thread_name.patch",
+        "//third_party/tcmalloc/patches:warnings.patch",
+    ],
+    sha256 = "25f3eb57f77187b86112aaec00a80d94ca60b93c36d9a0e654b4425a69e2426c",
+    strip_prefix = "tcmalloc-ad08636157d6867e0e32a9c3203f14c083e7f5dd",
+    url = "https://github.com/google/tcmalloc/archive/ad08636157d6867e0e32a9c3203f14c083e7f5dd.zip",
+)
+
+http_archive(
+    name = "fast_hex",
+    build_file = "//third_party/fast_hex:BUILD",
+    patches = [
+        "//third_party/fast_hex/patches:constexpr.patch",
+    ],
+    sha256 = "c68b53b74079575489e4079d6917cd2bf9702181d9f4e8e3d62de902edf7ce46",
+    strip_prefix = "fast-hex-a3487bca95127634a61bfeae8f8bfc8f0e5baa3f",
+    url = "https://github.com/zbjornson/fast-hex/archive/a3487bca95127634a61bfeae8f8bfc8f0e5baa3f.zip",
+)
+
+http_archive(
+    name = "hive",
+    build_file = "//third_party/hive:BUILD",
+    patches = [
+        "//third_party/hive/patches:somnia.patch",
+    ],
+    sha256 = "352b88c64fb8d8eec3906e3af8df463ba61e9a7869e91bd02b90afa3859499bb",
+    strip_prefix = "hive-e526a07d69d8727780538b3b35699f528df32b04",
+    url = "https://github.com/ethereum/hive/archive/e526a07d69d8727780538b3b35699f528df32b04.zip",
+)
+
+http_archive(
+    name = "go_ethereum",
+    build_file = "//third_party/go_ethereum:BUILD",
+    patches = [
+        "//third_party/go_ethereum/patches:continue_after_sync.patch",
+    ],
+    sha256 = "d3c6b719f5d28cdc4fd8d17faf94a5f70c99cf4709dbed227b186add0efab625",
+    strip_prefix = "go-ethereum-a5f00018451e7f5eab156785d93de18244a27b66",
+    url = "https://github.com/ethereum/go-ethereum/archive/a5f00018451e7f5eab156785d93de18244a27b66.zip",
+)
+
+http_archive(
+    name = "tlsuv",
+    build_file = "//third_party/tlsuv:BUILD",
+    patches = [
+        "//third_party/tlsuv/patches:ssl.patch",
+    ],
+    sha256 = "9ced00b71063fc46a83a51fd6840738641b8b619887e77d859c74bdcdb7f6b0c",
+    strip_prefix = "tlsuv-43277791f77cffc46323ff857813e55b7abe2c30",
+    url = "https://github.com/openziti/tlsuv/archive/43277791f77cffc46323ff857813e55b7abe2c30.zip",
+)
+
+http_archive(
+    name = "turbo_base64",
+    build_file = "//third_party/turbo_base64:BUILD",
+    sha256 = "a0b9db3e42081182106c3a38d7743ed4d172569a51305114097d18e7edd0e573",
+    strip_prefix = "Turbo-Base64-2023.08",
+    url = "https://github.com/powturbo/Turbo-Base64/archive/refs/tags/2023.08.zip",
+)
+
+http_archive(
+    name = "gtest_parallel",
+    build_file = "//third_party/gtest_parallel:BUILD",
+    sha256 = "bd991456d525debd07248a6e454da3d1777f11525e97423d19e31cd82c9d48b9",
+    strip_prefix = "gtest-parallel-96f4f904922f9bf66689e749c40f314845baaac8",
+    url = "https://github.com/google/gtest-parallel/archive/96f4f904922f9bf66689e749c40f314845baaac8.zip",
+)
+
+http_archive(
+    name = "fp256",
+    build_file = "//third_party/fp256:BUILD",
+    patches = [
+        "//third_party/fp256/patches:config.patch",
+        "//third_party/fp256/patches:div.patch",
+    ],
+    sha256 = "04b81cb3a390cfbcf485ac52db9a101e28be819706ecd3dd07cf8dd04c73be3e",
+    strip_prefix = "fp256-5dcd0675f82ee7d9757f69c7ab7c40e1b14b39b4",
+    url = "https://github.com/piggypiggy/fp256/archive/5dcd0675f82ee7d9757f69c7ab7c40e1b14b39b4.zip",
+)
+
+http_archive(
+    name = "c_kzg_4844",
+    build_file = "//third_party/c_kzg_4844:BUILD",
+    sha256 = "3142924466c309085c1bae51ca9e95532b340dca0101feba87ce749fa1ec7641",
+    strip_prefix = "c-kzg-4844-2.0.1/src",
+    url = "https://github.com/ethereum/c-kzg-4844/archive/refs/tags/v2.0.1.zip",
+)
+
+http_archive(
+    name = "asmjit",
+    build_file = "//third_party/asmjit:BUILD",
+    integrity = "sha256-VpeXWkH7n/zgJkMd+cdsUS8aJNzW1umgXv3mq8sveMU=",
+    strip_prefix = "asmjit-67847228e715cb56680827a334335475b0dc6f67",
+    url = "https://github.com/asmjit/asmjit/archive/67847228e715cb56680827a334335475b0dc6f67.zip",
+)
+
+http_archive(
+    name = "thinkpol_ethereum_tests_no_trace",
+    build_file = "//third_party/thinkpol_ethereum_tests_no_trace:BUILD",
+    integrity = "sha256-hjZJu7qE36+TBpKrHumcuKTYokS0HPt0MANbjAIly34=",
+    url = "https://storage.googleapis.com/somnia-test-assets/ethereum_tests/tests_no_trace_commit_somnia-a7af341ac4a79c8.tar.gz",
+)
+
+http_archive(
+    name = "thinkpol_ethereum_tests_with_trace",
+    build_file = "//third_party/thinkpol_ethereum_tests_with_trace:BUILD",
+    integrity = "sha256-iU3NKv2kruIGdEWAFdBAwSiN2GauRp7PTMVTLrCUsag=",
+    url = "https://storage.googleapis.com/somnia-test-assets/ethereum_tests/tests_with_trace_commit_somnia-a7af341ac4a79c8.tar.gz",
+)
+
+http_archive(
+    name = "libff",
+    build_file = "//third_party/libff:BUILD",
+    sha256 = "74a43fb3337d923e26aae50702cbd228209da3c81900b85fdee2aa0342d13737",
+    strip_prefix = "libff-674e437446216ade040194105b4fc9ff3d8db6f1",
+    url = "https://github.com/scipr-lab/libff/archive/674e437446216ade040194105b4fc9ff3d8db6f1.zip",
+)
+
+http_archive(
+    name = "antithesis_sdk",
+    build_file = "//third_party/antithesis_sdk:BUILD",
+    sha256 = "69e9f282f550ec37b45ba1f8770cdd048ba227168c10f332a0576ed573c45fc8",
+    strip_prefix = "antithesis-sdk-cpp-main",
+    url = "https://github.com/antithesishq/antithesis-sdk-cpp/archive/refs/heads/main.zip",
+)
+
+http_archive(
+    name = "ethash",
+    build_file = "//third_party/ethash:BUILD",
+    sha256 = "381a1811d64a7c946f247ba256cd04d2cec0e094e118498a58737daa5445aa67",
+    strip_prefix = "ethash-1.0.1",
+    url = "https://github.com/chfast/ethash/archive/refs/tags/v1.0.1.zip",
+)
+
+http_archive(
+    name = "com_google_fuzztest",
+    patches = [
+        "//third_party/fuzztest/patches:config.patch",
+    ],
+    sha256 = "50467e56fc34605a09a8082cc221d2a869e6f42f6f6d202f3ef1198fb900526c",
+    strip_prefix = "fuzztest-2025-02-14",
+    url = "https://github.com/google/fuzztest/archive/refs/tags/2025-02-14.zip",
+)
+
+http_archive(
+    name = "aleth_rlp",
+    build_file = "//third_party/aleth_rlp:BUILD",
+    patches = [
+        "//third_party/aleth_rlp/patches:no_boost.patch",
+    ],
+    sha256 = "9c5f1f739eb5457022388e992f16df67bd397cabf033fcc9b0f277469ebbfc69",
+    strip_prefix = "aleth-1.8.0",
+    url = "https://github.com/ethereum/aleth/archive/refs/tags/v1.8.0.zip",
+)
+
+http_archive(
+    name = "ethereum_tests",
+    build_file = "//third_party/ethereum_tests:BUILD",
+    sha256 = "4a10e6d61579b0e5af0123f97c7240f0a37bee5dd0acfd104562a7350d500bdc",
+    strip_prefix = "tests-c67e485ff8b5be9abc8ad15345ec21aa22e290d9",
+    url = "https://github.com/ethereum/tests/archive/c67e485ff8b5be9abc8ad15345ec21aa22e290d9.zip",
+)
+
+http_archive(
+    name = "cli11",
+    build_file = "//third_party/cli11:BUILD",
+    sha256 = "887270cae374a0b9e22b39647f9fc4bc742587fb26d6a221da2d2bbcf3109b0b",
+    strip_prefix = "CLI11-2.5.0",
+    url = "https://github.com/CLIUtils/CLI11/archive/v2.5.0.zip",
+)
+
+http_archive(
+    name = "evmone",
+    build_file = "//third_party/evmone:BUILD",
+    patches = [
+        "//third_party/evmone/patches:tracing.patch",
+    ],
+    sha256 = "0297a7de7b24b50ea276f257f913a6db080d6b5066aaad9408cb880453b687b3",
+    strip_prefix = "evmone-18b8e952e26cdd90078bca15e22c357b3af94f65",
+    url = "https://github.com/ipsilon/evmone/archive/18b8e952e26cdd90078bca15e22c357b3af94f65.zip",
+)
+
+http_archive(
+    name = "intx",
+    build_file = "//third_party/intx:BUILD",
+    sha256 = "d8e15de0e6405f261a8f6f9d3371290d304bd6938be62c2369b61bf534a51d83",
+    strip_prefix = "intx-0.13.0",
+    url = "https://github.com/chfast/intx/archive/refs/tags/v0.13.0.zip",
+)
+
+http_archive(
+    name = "evmc",
+    build_file = "//third_party/evmc:BUILD",
+    sha256 = "f2dea2ca51b61751a77b75096414116dbafa02ff7afdf733f35c64c22f54c3f9",
+    strip_prefix = "evmc-12.1.0",
+    url = "https://github.com/ipsilon/evmc/archive/refs/tags/v12.1.0.zip",
+)

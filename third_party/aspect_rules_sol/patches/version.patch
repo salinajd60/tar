@@ -1,0 +1,22 @@
+diff --git sol/private/versions.bzl sol/private/versions.bzl
+index 77d556c..abc0493 100644
+--- sol/private/versions.bzl
++++ sol/private/versions.bzl
+@@ -1,5 +1,5 @@
+ "Mirrored release data from binaries.soliditylang.org, generated from tools/mirror_releases.sh"
+-LATEST_VERSION = "0.8.19"
++LATEST_VERSION = "0.8.28"
+ TOOL_VERSIONS = {}
+ 
+ # Vendored from https://binaries.soliditylang.org/macosx-amd64/list.json
+@@ -652,6 +652,10 @@ TOOL_VERSIONS["linux-amd64"] = {
+         "path": "solc-linux-amd64-v0.8.19+commit.7dd6d404",
+         "sha256": "sha256-elwdPcmo66Yrsuw3GSyReK5f6KVKVuVXP9PJwXzZ60g=",
+     },
++    "0.8.28": {
++        "path": "solc-linux-amd64-v0.8.28+commit.7893614a",
++        "sha256": "sha256-mg+34NssBkHbrhxcxkXcaGggyDr1FiJquxwKL3ZjbyU=",
++    },
+ }
+ 
+ # Vendored from https://binaries.soliditylang.org/windows-amd64/list.json

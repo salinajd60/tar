@@ -1,0 +1,29 @@
+[project]
+name = "somnia-py"
+version = "0.0.1"
+description = "Somnia Python tooling"
+readme = "README.md"
+requires-python = ">=3.12,<4"
+dependencies = [
+    "eth-typing>=5.2.0",
+    "requests>=2.32.3",
+    "web3>=7.9.0",
+    "certifi>=2025.1.31",
+    "charset-normalizer>=3.4.1",
+    "idna>=3.10",
+    "requests>=2.32.3",
+    "urllib3>=2.3.0",
+    "websocket-client>=1.8.0",
+    "black>=25.1.0",
+    "ruff>=0.11.5",
+    "eth-account (>=0.13.7,<0.14.0)",
+    "blspy (>=2.0.3,<3.0.0)"
+]
+
+[tool.uv]
+package = true
+
+[tool.poetry.group.dev.dependencies]
+black = "^25.1.0"
+flake8 = "^7.2.0"
+

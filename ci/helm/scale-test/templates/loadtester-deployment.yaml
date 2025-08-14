@@ -1,0 +1,95 @@
+{{- $replicaIndexLoop := untilStep (int $.Values.firstValidatorIndex) (int (add (int $.Values.firstValidatorIndex) (int $.Values.numNodes))) 1 -}}
+{{- range $replicaIndex := $replicaIndexLoop }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-loadtester-{{ $replicaIndex }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app: {{ $.Release.Name }}-loadtester
+    replicaindex: {{ $replicaIndex | quote }}
+spec:
+  activeDeadlineSeconds: {{ $.Values.uninstallSeconds }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-loadtester
+        name: {{ $.Release.Name }}-loadtester
+        replicaindex: {{ $replicaIndex | quote }}
+      annotations:
+        "cluster-autoscaler.kubernetes.io/safe-to-evict": "false"
+    spec:
+      terminationGracePeriodSeconds: 1
+      restartPolicy: Never
+      # Allow these pods onto the somnia test pool
+      tolerations:
+      - key: somnia
+        operator: Equal
+        value: test
+        effect: NoSchedule
+      nodeSelector:
+        cloud.google.com/gke-nodepool: test-pool
+      containers:
+        - name: loadtester
+          image: "{{ $.Values.containerRegistryURL }}/{{ $.Values.somniaImageName }}:{{ $.Values.imageTag }}"
+          imagePullPolicy: Always
+          command: [ '/scripts/start-loadtester.sh' ]
+          args:
+            - {{ $.Values.namespace | quote }}
+            - {{ $.Release.Name | quote }}
+          ports:
+          - name: loadmetrics
+            containerPort: {{ $.Values.metricsPort }}
+
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_API_HTTP_PORT
+              value: {{ $.Values.apiHttpPort | quote }}
+            - name: NODE_API_WEBSOCKET_PORT
+              value: {{ $.Values.apiWebsocketPort | quote }}
+            - name: METRICS_PORT
+              value: {{ $.Values.metricsPort | quote }}
+            - name: NUM_VALIDATORS
+              value: {{ $.Values.totalNumValidators | quote }}
+            - name: NUM_TEST_ACCOUNTS
+              value: {{ $.Values.numTestAccounts | quote }}
+            - name: NUM_GENERATED_TRANSACTIONS_PER_SECOND
+              value: {{ (div $.Values.numGeneratedTransactionsPerSecond $.Values.totalNumValidators) | quote }}
+            - name: VALIDATOR_INDEX
+              value: {{ $replicaIndex | quote }}
+            - name: CONTAINER_NAME
+              value: {{ $.Release.Name }}-loadtester
+            - name: RELEASE_NAME
+              value: {{ $.Release.Name }}
+            
+          # The below capability is required to allow debugging with GDB and permission to run perf
+          securityContext:
+            privileged: true
+            capabilities:
+              add:
+                - SYS_PTRACE
+                - SYS_ADMIN
+          resources:
+            requests:
+              cpu: 7000m
+              memory: 5Gi
+          volumeMounts:
+            - mountPath: /scripts
+              name: scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $.Release.Name }}-nodes-scripts
+            items:
+              - key: start-loadtester.sh
+                path: start-loadtester.sh
+                mode: 0777
+---
+{{- end }}

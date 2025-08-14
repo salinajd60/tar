@@ -1,0 +1,7 @@
+{
+  "type": "module",
+  "dependencies": {
+    "ethers": "5.7.2",
+    "web3": "^4.13.0"
+  }
+}

@@ -1,0 +1,26 @@
+diff --git tcmalloc/deallocation_profiler.cc tcmalloc/deallocation_profiler.cc
+index 0fb5e28..18ab51a 100644
+--- tcmalloc/deallocation_profiler.cc
++++ tcmalloc/deallocation_profiler.cc
+@@ -718,6 +718,8 @@ DeallocationSample::DeallocationSample(DeallocationProfilerList* list) {
+   profiler_ = std::make_unique<DeallocationProfiler>(list);
+ }
+ 
++DeallocationSample::~DeallocationSample() = default;
++
+ tcmalloc::Profile DeallocationSample::Stop() && {
+   if (profiler_ != nullptr) {
+     tcmalloc::Profile profile = profiler_->Stop();
+diff --git tcmalloc/deallocation_profiler.h tcmalloc/deallocation_profiler.h
+index 9b711c5..867d0e8 100644
+--- tcmalloc/deallocation_profiler.h
++++ tcmalloc/deallocation_profiler.h
+@@ -50,7 +50,7 @@ class DeallocationSample final
+  public:
+   explicit DeallocationSample(DeallocationProfilerList* list);
+   // We define the dtor to ensure it is placed in the desired text section.
+-  ~DeallocationSample() override = default;
++  ~DeallocationSample() override;
+ 
+   tcmalloc::Profile Stop() && override;
+ 

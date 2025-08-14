@@ -1,0 +1,35 @@
+---
+{{- if gt (int64 .Values.uninstallSeconds) (int64 0) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-uninstall
+  namespace: {{ .Values.namespace }}
+  labels:
+    helmRelease: {{ .Release.Name }}
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      {{- /*
+      Set to match helm's timeout, helps avoid rare race conditions where this pod is removed before the uninstallation completes.
+      */}}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: helm-uninstall
+          image: alpine/helm:3.11.1
+          command:
+            - "sh"
+            - "-c"
+          args:
+            - "trap 'echo SIGTERM_IGNORED' SIGTERM;
+               echo 'Waiting for {{ .Values.uninstallSeconds }} seconds.'
+               && sleep {{ .Values.uninstallSeconds }}s
+               && echo 'Uninstalling release.'
+               && helm uninstall {{ .Release.Name }} --debug --timeout 60s
+               && echo 'Complete.'"
+          resources:
+            limits:
+              cpu: 25m
+              memory: 64Mi
+{{- end }}

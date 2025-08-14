@@ -1,0 +1,97 @@
+diff --git src/ll/ll_div.c src/ll/ll_div.c
+index 1073bb0..5fe51a1 100644
+--- src/ll/ll_div.c
++++ src/ll/ll_div.c
+@@ -377,3 +377,92 @@ int ll_div(u64 *rd, u64 *qd, size_t *rl, size_t *ql, const u64 *nd, const u64 *d
+     free(tmp);
+     return FP256_OK;
+ }
++
++// Somnia - we add a scratch space to use instead of a dynamic allocation. We know the maximum size we need up front
++// as we only use this routine for 256 bit integers (so nl and dl are always 4). We need to provide space for
++// sizeof(u64) * 4 * 5 == 160 bytes.
++int somnia_ll_256_div(u64 *rd, u64 *qd, size_t *rl, size_t *ql, const u64 *nd, const u64 *dd, void* temp_space)
++{
++    size_t nl = 4;
++    size_t dl = 4;
++
++    size_t shift, nl1, tnl;
++    u64 *tmp, *tqd, *tnd, *tdd, d, v, t;
++
++    assert(dl > 0);
++    nl = ll_num_limbs(nd, nl);
++    dl = ll_num_limbs(dd, dl);
++
++    if (ll_cmp_limbs(nd, dd, nl, dl) < 0) {
++        /* if nd < dd, rd = nd and qd = 0 */
++        if (rd != NULL)
++            ll_copy_limbs(rd, nd, nl);
++        if (qd != NULL)
++            ll_set_zero(qd, nl);
++        if (rl != NULL) 
++            *rl = nl;
++        if (ql != NULL) 
++            *ql = 0;
++        return FP256_OK;
++    }
++
++    nl1 = (nl > dl ? nl : dl);
++    nl1++;
++    assert(sizeof(u64) * 4 * nl1 <= 160);
++    // tmp = (u64*)malloc(sizeof(u64) * 4 * nl1);
++    tmp = (u64*)temp_space;
++    tqd = tmp;
++    tnd = tqd + nl1;
++
++    assert(nl >= dl);
++    if (dl == 1) {
++        d = dd[0];
++        /* normalize divisor, leftshift nd by the same number */
++        shift = ll_leading_zeros(d);
++        d <<= shift;
++        t = ll_lshift(tnd, nd, nl, shift);
++        tnl = nl + (t != 0);
++
++        /* reciprocal */
++        v = ll_reciprocal1(d);
++
++        /* trd = tnd % d, tqd = tnd / d */
++        ll_div_1_limb_pi1(tqd, tnd, &d, tnl, v);
++
++        ll_rshift(tnd, tnd, nl1, shift);
++    }
++    else {
++        /* give tnd 2*nl1 limbs */
++        tdd = tnd + nl1 + nl1;
++        /* normalize divisor, leftshift nd by the same number */
++        shift = ll_leading_zeros(dd[dl - 1]);
++        ll_lshift(tdd, dd, dl, shift);
++        t = ll_lshift(tnd, nd, nl, shift);
++        tnl = nl + (t != 0);
++
++        /* reciprocal */
++        v = ll_reciprocal2(tdd[dl - 1], tdd[dl - 2]);
++
++        /* trd = tnd % tdd, tqd = tnd / tdd */
++        if (dl == 2)
++            ll_div_2_limbs_pi1(tqd, tnd, tdd, tnl, v);
++        else
++            ll_div_n_limbs_pi1(tqd, tnd, tdd, tnl, dl, v);
++
++        ll_rshift(tnd, tnd, nl1, shift);
++    }
++
++    if (rd != NULL)
++        ll_copy_limbs(rd, tnd, dl);
++    if (rl != NULL) 
++        *rl = ll_num_limbs(tnd, dl);
++
++    if (qd != NULL)
++        /* if nl >= dl, qd has at most nl + 1 - dl limbs */
++        ll_copy_limbs(qd, tqd, nl + 1 - dl);
++    if (ql != NULL)
++        *ql = ll_num_limbs(tqd, nl + 1 - dl);
++
++    // free(tmp);
++    return FP256_OK;
++}

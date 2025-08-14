@@ -1,0 +1,31 @@
+services:
+  somnia-node-${NODE_INDEX}:
+    image: ${SOMNIA_IMAGE}
+    container_name: somnia-node-${NODE_INDEX}
+    user: "${DOCKER_USER:-root}"
+    privileged: true
+    volumes:
+      - ./volumes/node_${NODE_INDEX}/data:/files/pvc
+      - ./shared/test_user_set.bin:/files/data/test_user_set.bin
+      - ./shared/start-node.sh:/files/start-node.sh
+    environment:
+      - VALIDATOR_INDEX=${NODE_INDEX}
+      - NUM_TEST_ACCOUNTS=${NUM_TEST_ACCOUNTS}
+      - SEED_PEER_HOSTNAME=somnia-node-0
+      - CHAIN_ID=${CHAIN_ID}
+      - LEDGER_BLOCKS_PER_EPOCH=${LEDGER_BLOCKS_PER_EPOCH}
+      - PROTOCOL_PORT=${PROTOCOL_PORT}
+      - DATA_PORT=${DATA_PORT}
+      - API_HTTP_PORT=${API_HTTP_PORT}
+      - API_WS_PORT=${API_WS_PORT}
+      - METRICS_PORT=${METRICS_PORT}
+      - SOMNIA_PARAMETERS_PRESET=${SOMNIA_PARAMETERS_PRESET}
+    ports:
+      - ${PROTOCOL_PORT}
+      - ${DATA_PORT}
+      - ${API_HTTP_PORT}
+      - ${API_WS_PORT}
+      - ${METRICS_PORT}
+    entrypoint: ["/bin/bash", "/files/start-node.sh"]
+    networks:
+      - somnia-net

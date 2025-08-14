@@ -1,0 +1,77 @@
+# The namespace to run everything under
+namespace: default
+
+image:
+  # The registry containing the somnia docker images.
+  containerRegistryURL: "europe-docker.pkg.dev/somnia-global-infra/containers"
+
+  # The name of the images to use.
+  name: somnia
+
+  # The image version for the image to use.
+  tag: ""
+
+# Gremlin configuration
+gremlin:
+  # The URL of the websocket RPC to connect to.
+  rpcWebsocketUrl: ""
+
+  # Test user set configuration
+  testUserSet:
+    # Path where test user set will be mounted within the volume
+    path: "/data/user_set/test_user_set.bin"
+    # Number of users to create in the test user set
+    createNumUsers: 10000
+    # Start index in the test user set
+    startIndex: 0
+    # Funding configuration
+    funding:
+      # ECDSA key hex string for the funding wallet
+      walletEcdsaKey: "0x62b7fb83210f849fd6aadd40653871bc5d99840df5e1947a982cecb6c66fb515"
+      # Path where funding wallet keys will be mounted
+      walletKeysPath: "/secrets/funding_wallet/keys.json"
+      # Amount to fund each account with
+      valuePerAccount: "0x100000000000000000000000"
+    # Parameters preset to use
+    parametersPreset: "production"
+
+  # Transaction log configuration
+  transactionLog:
+    # GCS path to the transaction log (used by fetch init container)
+    gcsPath: "gs://somnia-test-assets/transaction_logs/testnet/somnia_transaction_log_0x5baa20240fe2d121b6c73c4fd59fd674498b25af42349665dcd3a621674b501c.trimmed.bin"
+    # Local path where transaction log will be mounted within the volume
+    path: "/data/log/transaction_log.bin"
+    # How often to log info in seconds
+    infoIntervalSeconds: 5
+
+# Storage configuration for test user set and logs
+storage:
+  transactionLog:
+    # PVC size for transaction log
+    size: "2Gi"
+    storageClass: "standard"
+
+# Number of Gremlin instances to run
+replicaCount: 1
+
+# Resource requests and limits for each pod
+resources:
+  requests:
+    cpu: "2"
+    memory: "4Gi"
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+
+# Pod configuration
+podAnnotations: {}
+podLabels: {}
+
+# Node selector for pod scheduling
+nodeSelector: {}
+
+# Tolerations for pod scheduling
+tolerations: []
+
+# Affinity rules for pod scheduling
+affinity: {}

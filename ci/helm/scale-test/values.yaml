@@ -1,0 +1,53 @@
+---
+
+# The namespace to install all pods.
+namespace: default
+
+# The registry containing the somnia docker images.
+containerRegistryURL: "europe-docker.pkg.dev/somnia-global-infra/containers"
+
+# The name of the images to use.
+somniaImageName: somnia
+loadTesterImageName: load-tester
+
+# The image version for the image to use.
+imageTag: ''
+
+# The number of nodes to start in this cluster.
+numNodes: 1
+
+# The total number of validators in the entire deployment across all clusters.
+totalNumValidators: 1
+
+# After this time, the pods will stop and the helm chart will be uninstalled.
+uninstallSeconds: 3600
+
+# The ports to use on each machine.
+protocolPort: 9000
+dataPort: 9001
+apiHttpPort: 9002
+apiWebsocketPort: 9003
+metricsPort: 9004
+
+# We use c4-standard-32's which have 120 GB of RAM, and we want to leave enough for the kernel and other processes to operate
+# (e.g. our socket memory). We therefore use 110 1GB huge pages, leaving 10GB for the rest of the system. 
+numHugePages: 110
+
+# The number of test accounts to generate random transactions from.
+numTestAccounts: 100000
+
+# Each load tester will generate `numGeneratedTransactionsPerSecond / totalNumValidators` TPS.
+numGeneratedTransactionsPerSecond: 1000000
+
+# If true, the nodes will advertise their external IP address for other nodes to connect to.
+useExternalIp: false
+
+# The nodes will start from this validator index. Only validator 0 will start the genesis block.
+firstValidatorIndex: 0
+
+# You can set this to a hostname and all nodes will connect to that hostname as their first node. If set to "unknown",
+# they will set to the first node in the deployment.
+firstNodeHostname: "unknown"
+
+# When scale testing it can lead to a faster iteration to make the epochs faster.
+ledgerBlocksPerEpoch: 3000

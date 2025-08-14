@@ -1,0 +1,26 @@
+{{- $replicaIndexLoop := untilStep (int $.Values.firstValidatorIndex) (int (add (int $.Values.firstValidatorIndex) (int $.Values.numNodes))) 1 -}}
+{{- range $replicaIndex := $replicaIndexLoop }}
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-nodes-{{ $replicaIndex }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $.Release.Name }}-nodes
+    replicaindex: {{ $replicaIndex | quote }}
+  ports:
+    - name: "protocol"
+      port: {{ $.Values.protocolPort }}
+    - name: "data"
+      port: {{ $.Values.dataPort }}
+    - name: "apihttp"
+      port: {{ $.Values.apiHttpPort }}
+    - name: "apiws"
+      port: {{ $.Values.apiWebsocketPort }}
+
+
+---
+{{- end }}

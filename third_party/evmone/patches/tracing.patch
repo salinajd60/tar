@@ -1,0 +1,208 @@
+diff --git lib/evmone/baseline_execution.cpp lib/evmone/baseline_execution.cpp
+index c8dbacf1..fb6ff003 100644
+--- lib/evmone/baseline_execution.cpp
++++ lib/evmone/baseline_execution.cpp
+@@ -205,6 +205,10 @@ int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas
+             {
+                 tracer->notify_instruction_start(
+                     offset, position.stack_end - 1, stack_height, gas, state);
++                if(gas < 0){
++                    state.status = EVMC_OUT_OF_GAS;
++                    return 0;
++                }
+             }
+         }
+ 
+@@ -212,10 +216,21 @@ int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas
+         switch (op)
+         {
+ #define ON_OPCODE(OPCODE)                                                                     \
+-    case OPCODE:                                                                              \
++    case OPCODE: {                                                                            \
+         ASM_COMMENT(OPCODE);                                                                  \
+-        if (const auto next = invoke<OPCODE>(cost_table, stack_bottom, position, gas, state); \
+-            next.code_it == nullptr)                                                          \
++        const auto next = invoke<OPCODE>(cost_table, stack_bottom, position, gas, state);     \
++        if constexpr (TracingEnabled)                                                         \
++        {                                                                                     \
++            const auto offset = static_cast<uint32_t>(position.code_it - code);               \
++            if (offset < state.original_code.size()) {                                        \
++                tracer->notify_instruction_end(gas);                                          \
++                if(gas < 0){                                                                  \
++                    state.status = EVMC_OUT_OF_GAS;                                           \
++                    return 0;                                                                 \
++                }                                                                             \
++            }                                                                                 \
++        }                                                                                     \
++        if (next.code_it == nullptr)                                                          \
+         {                                                                                     \
+             return gas;                                                                       \
+         }                                                                                     \
+@@ -225,8 +240,8 @@ int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas
+                this improves compiler optimization. */                                        \
+             position = next;                                                                  \
+         }                                                                                     \
+-        break;
+-
++        break;                                                                                \
++    }
+             MAP_OPCODES
+ #undef ON_OPCODE
+ 
+@@ -321,7 +336,7 @@ evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context*
+     const auto gas_refund = (state.status == EVMC_SUCCESS) ? state.gas_refund : 0;
+ 
+     assert(state.output_size != 0 || state.output_offset == 0);
+-    const auto result =
++    auto result =
+         (state.deploy_container.has_value() ?
+                 evmc::make_result(state.status, gas_left, gas_refund,
+                     state.deploy_container->data(), state.deploy_container->size()) :
+diff --git lib/evmone/instructions_calls.cpp lib/evmone/instructions_calls.cpp
+index 1e495e79..5bfc6379 100644
+--- lib/evmone/instructions_calls.cpp
++++ lib/evmone/instructions_calls.cpp
+@@ -142,8 +142,10 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
+         if (has_value && state.in_static_mode())
+             return {EVMC_STATIC_MODE_VIOLATION, gas_left};
+ 
+-        if ((has_value || state.rev < EVMC_SPURIOUS_DRAGON) && !state.host.account_exists(dst))
+-            cost += ACCOUNT_CREATION_COST;
++        // Somnia does not look up the target account until the call frame implementation itself, and
++        // Cuthbert handles the gas divergences regardless.
++        // if ((has_value || state.rev < EVMC_SPURIOUS_DRAGON) && !state.host.account_exists(dst))
++        //     cost += ACCOUNT_CREATION_COST;
+     }
+ 
+     if ((gas_left -= cost) < 0)
+@@ -164,11 +166,12 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
+         gas_left += 2300;
+     }
+ 
+-    if (state.msg->depth >= 1024)
+-        return {EVMC_SUCCESS, gas_left};  // "Light" failure.
++    // Somnia runs these checks in the call frame implementation instead of the op implementation.
++    // if (state.msg->depth >= 1024)
++    //     return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+ 
+-    if (has_value && intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < value)
+-        return {EVMC_SUCCESS, gas_left};  // "Light" failure.
++    // if (has_value && intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < value)
++    //     return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+ 
+     const auto result = state.host.call(msg);
+     state.return_data.assign(result.output_data, result.output_size);
+@@ -334,7 +337,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
+     const auto init_code_offset = static_cast<size_t>(init_code_offset_u256);
+     const auto init_code_size = static_cast<size_t>(init_code_size_u256);
+ 
+-    if (state.rev >= EVMC_SHANGHAI && init_code_size > 0xC000)
++    if (state.rev >= EVMC_SHANGHAI && init_code_size > 1ull * 1024 * 1024)
+         return {EVMC_OUT_OF_GAS, gas_left};
+ 
+     const auto init_code_word_cost = 6 * (Op == OP_CREATE2) + 2 * (state.rev >= EVMC_SHANGHAI);
+@@ -342,12 +345,13 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
+     if ((gas_left -= init_code_cost) < 0)
+         return {EVMC_OUT_OF_GAS, gas_left};
+ 
+-    if (state.msg->depth >= 1024)
+-        return {EVMC_SUCCESS, gas_left};  // "Light" failure.
++    // Somnia runs these checks in the call frame implementation instead of the op implementation.
++    // if (state.msg->depth >= 1024)
++    //     return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+ 
+-    if (endowment != 0 &&
+-        intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < endowment)
+-        return {EVMC_SUCCESS, gas_left};  // "Light" failure.
++    // if (endowment != 0 &&
++    //     intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < endowment)
++    //     return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+ 
+     evmc_message msg{.kind = to_call_kind(Op)};
+     msg.gas = gas_left;
+diff --git lib/evmone/tracing.cpp lib/evmone/tracing.cpp
+index fdad1417..ce1d524b 100644
+--- lib/evmone/tracing.cpp
++++ lib/evmone/tracing.cpp
+@@ -41,13 +41,13 @@ class HistogramTracer : public Tracer
+     }
+ 
+     void on_instruction_start(uint32_t pc, const intx::uint256* /*stack_top*/, int /*stack_height*/,
+-        int64_t /*gas*/, const ExecutionState& /*state*/) noexcept override
++        int64_t& /*gas*/, const ExecutionState& /*state*/) noexcept override
+     {
+         auto& ctx = m_contexts.top();
+         ++ctx.counts[ctx.code[pc]];
+     }
+ 
+-    void on_execution_end(const evmc_result& /*result*/) noexcept override
++    void on_execution_end(evmc_result& /*result*/) noexcept override
+     {
+         const auto& ctx = m_contexts.top();
+ 
+@@ -102,7 +102,7 @@ class InstructionTracer : public Tracer
+     }
+ 
+     void on_instruction_start(uint32_t pc, const intx::uint256* stack_top, int stack_height,
+-        int64_t gas, const ExecutionState& state) noexcept override
++        int64_t& gas, const ExecutionState& state) noexcept override
+     {
+         const auto& ctx = m_contexts.top();
+ 
+@@ -127,7 +127,7 @@ class InstructionTracer : public Tracer
+         m_out << "}\n";
+     }
+ 
+-    void on_execution_end(const evmc_result& /*result*/) noexcept override { m_contexts.pop(); }
++    void on_execution_end(evmc_result& /*result*/) noexcept override { m_contexts.pop(); }
+ 
+ public:
+     explicit InstructionTracer(std::ostream& out) noexcept : m_out{out}
+diff --git lib/evmone/tracing.hpp lib/evmone/tracing.hpp
+index 16a0757a..6a1d21e9 100644
+--- lib/evmone/tracing.hpp
++++ lib/evmone/tracing.hpp
+@@ -32,7 +32,7 @@ public:
+             m_next_tracer->notify_execution_start(rev, msg, code);
+     }
+ 
+-    void notify_execution_end(const evmc_result& result) noexcept  // NOLINT(misc-no-recursion)
++    void notify_execution_end(evmc_result& result) noexcept  // NOLINT(misc-no-recursion)
+     {
+         on_execution_end(result);
+         if (m_next_tracer)
+@@ -40,7 +40,7 @@ public:
+     }
+ 
+     void notify_instruction_start(  // NOLINT(misc-no-recursion)
+-        uint32_t pc, intx::uint256* stack_top, int stack_height, int64_t gas,
++        uint32_t pc, intx::uint256* stack_top, int stack_height, int64_t& gas,
+         const ExecutionState& state) noexcept
+     {
+         on_instruction_start(pc, stack_top, stack_height, gas, state);
+@@ -48,12 +48,22 @@ public:
+             m_next_tracer->notify_instruction_start(pc, stack_top, stack_height, gas, state);
+     }
+ 
++    void notify_instruction_end(int64_t& gas) noexcept  // NOLINT(misc-no-recursion)
++    {
++        on_instruction_end(gas);
++        if (m_next_tracer)
++            m_next_tracer->notify_instruction_end(gas);
++    }
++
+ private:
+     virtual void on_execution_start(
+-        evmc_revision rev, const evmc_message& msg, bytes_view code) noexcept = 0;
++        evmc_revision rev, const evmc_message& msg, bytes_view code) noexcept
++    {}
+     virtual void on_instruction_start(uint32_t pc, const intx::uint256* stack_top, int stack_height,
+-        int64_t gas, const ExecutionState& state) noexcept = 0;
+-    virtual void on_execution_end(const evmc_result& result) noexcept = 0;
++        int64_t& gas, const ExecutionState& state) noexcept
++    {}
++    virtual void on_instruction_end(int64_t& gas) noexcept {}
++    virtual void on_execution_end(evmc_result& result) noexcept {}
+ };
+ 
+ /// Creates the "histogram" tracer which counts occurrences of individual opcodes during execution

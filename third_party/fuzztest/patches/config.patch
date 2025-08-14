@@ -1,0 +1,89 @@
+diff --git fuzztest/BUILD fuzztest/BUILD
+index b9eb849..63ef7a8 100644
+--- fuzztest/BUILD
++++ fuzztest/BUILD
+@@ -42,7 +42,7 @@ config_setting(
+ ################################################################################
+ bool_flag(
+     name = "use_riegeli",
+-    build_setting_default = True,
++    build_setting_default = False,
+ )
+ 
+ config_setting(
+@@ -104,7 +104,7 @@ cc_test(
+ 
+ cc_library(
+     name = "fuzztest_gtest_main",
+-    testonly = 1,
++    testonly = 0,
+     srcs = ["fuzztest_gtest_main.cc"],
+     deps = [
+         "@com_google_absl//absl/strings",
+@@ -115,7 +115,7 @@ cc_library(
+ 
+ cc_library(
+     name = "init_fuzztest",
+-    testonly = 1,
++    testonly = 0,
+     srcs = ["init_fuzztest.cc"],
+     hdrs = ["init_fuzztest.h"],
+     deps = [
+@@ -143,7 +143,7 @@ cc_library(
+ # TODO(hadi88): Add an e2e test for llvm_fuzzer_wrapper.
+ cc_library(
+     name = "llvm_fuzzer_main",
+-    testonly = True,
++    testonly = False,
+     srcs = ["llvm_fuzzer_main.cc"],
+     deps = [
+         ":init_fuzztest",
+@@ -156,7 +156,7 @@ cc_library(
+ 
+ cc_library(
+     name = "llvm_fuzzer_wrapper",
+-    testonly = True,
++    testonly = False,
+     srcs = ["llvm_fuzzer_wrapper.cc"],
+     deps = [
+         ":domain_core",
+@@ -459,7 +459,7 @@ cc_library(
+ 
+ cc_library(
+     name = "googletest_adaptor",
+-    testonly = True,
++    testonly = False,
+     srcs = ["internal/googletest_adaptor.cc"],
+     hdrs = ["internal/googletest_adaptor.h"],
+     deps = [
+diff --git fuzztest/init_fuzztest.cc fuzztest/init_fuzztest.cc
+index 14ff2dd..ed67c00 100644
+--- fuzztest/init_fuzztest.cc
++++ fuzztest/init_fuzztest.cc
+@@ -150,7 +150,7 @@ FUZZTEST_DEFINE_FLAG(
+     "are previously run with the same execution ID.");
+ 
+ FUZZTEST_DEFINE_FLAG(
+-    size_t, stack_limit_kb, 128,
++    size_t, stack_limit_kb, 128 * 1024,
+     "The soft limit of the stack size in kibibytes to abort when "
+     "the limit is exceeded. 0 indicates no limit.");
+ 
+diff --git fuzztest/internal/runtime.cc fuzztest/internal/runtime.cc
+index 7ac064c..c3f7e4b 100644
+--- fuzztest/internal/runtime.cc
++++ fuzztest/internal/runtime.cc
+@@ -876,6 +876,13 @@ FuzzTestFuzzerImpl::RunResult FuzzTestFuzzerImpl::TrySample(
+   const absl::Duration fuzzing_time = absl::Now() - stats_.start_time;
+   const int runs_per_sec =
+       static_cast<int>(stats_.runs / absl::ToDoubleSeconds(fuzzing_time));
++  // Rate limit the logs.
++  static thread_local auto kLastLogTime = absl::Now();
++  auto now = absl::Now();
++  if(now < kLastLogTime + absl::Seconds(2)) {
++    return run_result;
++  }
++  kLastLogTime = now;
+   absl::FPrintF(GetStderr(),
+                 "[*] Corpus size: %5d | Edges covered: %6d | "
+                 "Fuzzing time: %16s | Total runs:  %1.2e | Runs/secs: %5d | "

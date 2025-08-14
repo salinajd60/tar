@@ -1,0 +1,186 @@
+---
+name: Replay
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: 'Network to run'
+        required: false
+        default: 'testnet'
+        type: string
+      start_epoch:
+        description: 'Start epoch'
+        required: false
+        default: '-4032'
+        type: string
+      end_epoch:
+        description: 'End epoch'
+        required: false
+        default: '100000000'
+        type: string
+
+jobs:
+  build-ci-container:
+    name: Build CI container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      pull-requests: read
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            docker:
+              - '.github/Dockerfile'
+
+      - name: Mount docker cache
+        uses: actions/cache@v4
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          path: "/tmp/.buildx-cache"
+          key: "docker-${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          version: v0.10.0
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        if: steps.changes.outputs.docker == 'true'
+        with:
+          file: .github/Dockerfile
+          push: true
+          tags: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          cache-from: type=local,src=/tmp/.buildx-cache
+          cache-to: type=local,dest=/tmp/.buildx-cache,mode=max
+
+  upload-build:
+    name: Upload binary build to artifacts
+    runs-on: ubuntu-latest-16
+    timeout-minutes: 30
+    needs: build-ci-container
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+
+      - name: Build somnia
+        env:
+          BUILD_NO_PUBLISH: true
+          CI_IMAGE: "ghcr.io/${{ github.repository }}/ci-build:${{ hashFiles('.github/Dockerfile') }}"
+          GCLOUD_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_CREDENTIALS_VSF }}
+        run: |
+          ./.github/run-in-ci-container.sh ./ci/build-and-publish-release.sh
+
+      - name: Upload somnia binary to artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: somnia
+          path: ./somnia-bin
+          retention-days: 1
+
+  run-replay:
+    name: Run replay (${{ inputs.network || 'testnet' }})
+    runs-on: dev-cluster-runners
+    timeout-minutes: 2880 # 48 hours
+    needs:
+      - upload-build
+    outputs:
+      duration_seconds: ${{ steps.calculate-duration.outputs.duration_seconds }}
+      duration_formatted: ${{ steps.calculate-duration.outputs.duration_formatted }}
+    steps:
+      - name: Fetch somnia binary
+        uses: actions/download-artifact@v4
+        with:
+          name: somnia
+
+      - name: Record start time
+        id: start-time
+        run: echo "start_time=$(date +%s)" >> $GITHUB_OUTPUT
+
+      - name: Run replay
+        timeout-minutes: 2870 # 48 hours - 10 minutes to allow for cleanup
+        run: |
+          set -o pipefail
+          chmod +x ./somnia-bin
+          ./somnia-bin test replay \
+            --timeout-seconds 172200 \
+            --starting-epoch ${{ inputs.start_epoch || '-4032' }} \
+            --end-epoch ${{ inputs.end_epoch || '100000000' }} \
+            --parameters-preset ${{ inputs.network || 'testnet' }} \
+            --local-parameters.metrics-node-id "replay-${{ inputs.network || 'testnet' }}-${{ github.run_id }}" \
+            --rpc-websocket-url wss://api.infra.${{ inputs.network || 'testnet' }}.somnia.network/ws \
+            2>&1 | tee replay.log
+
+      - name: Calculate duration
+        id: calculate-duration
+        if: success() || failure()
+        run: |
+          end_time=$(date +%s)
+          start_time=${{ steps.start-time.outputs.start_time }}
+          duration_seconds=$((end_time - start_time))
+          duration_formatted=$(printf '%dh:%dm:%ds\n' $(($duration_seconds/3600)) $(($duration_seconds%3600/60)) $(($duration_seconds%60)))
+          echo "duration_seconds=$duration_seconds" >> $GITHUB_OUTPUT
+          echo "duration_formatted=$duration_formatted" >> $GITHUB_OUTPUT
+          echo "Replay duration: $duration_formatted ($duration_seconds seconds)"
+
+      - name: Add last 100 lines of log to summary
+        if: success() || failure()
+        run: |
+          echo "### Last 100 lines of replay.log:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`\`" >> $GITHUB_STEP_SUMMARY
+          tail -n 100 replay.log >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+  notify:
+    needs:
+      - run-replay
+    name: "Notify ((${{ inputs.network || 'testnet' }}))"
+    runs-on: ubuntu-latest
+    if: always() && (needs.run-replay.result == 'failure' || needs.run-replay.result == 'success') && github.ref_name == 'main'
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Send notification"
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_USERNAME: Somnia CI
+          SLACK_ICON_EMOJI: ":somnia:"
+          SLACK_COLOR: ${{ needs.run-replay.result == 'success' && '#2E8B57' || '#B03A2E' }}
+          SLACK_TITLE: ":somnia: Nightly - (${{ inputs.network || 'testnet' }}) [${{ needs.run-replay.result }}]"
+          SLACK_MESSAGE: |
+            - Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - Replay duration: ${{ needs.run-replay.outputs.duration_formatted || 'N/A' }}
+            - Branch: ${{ github.ref_name }}
+          SLACK_WEBHOOK: ${{ secrets.TEAM_CHANNEL_SLACK_WEBHOOK_URL }}
+          SLACK_FOOTER: "Commit hash: `${{ github.event.workflow_run.head_sha || github.sha }}`"
+          MSG_MINIMAL: true

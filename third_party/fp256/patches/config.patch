@@ -1,0 +1,3109 @@
+diff --git config.h config.h
+new file mode 100644
+index 0000000..905fa05
+--- /dev/null
++++ config.h
+@@ -0,0 +1,71 @@
++/******************************************************************************
++ *                                                                            *
++ * Copyright 2020-2021 Jiang Mengshan                                         *
++ *                                                                            *
++ * Licensed under the Apache License, Version 2.0 (the "License");            *
++ * you may not use this file except in compliance with the License.           *
++ * You may obtain a copy of the License at                                    *
++ *                                                                            *
++ *    http://www.apache.org/licenses/LICENSE-2.0                              *
++ *                                                                            *
++ * Unless required by applicable law or agreed to in writing, software        *
++ * distributed under the License is distributed on an "AS IS" BASIS,          *
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.   *
++ * See the License for the specific language governing permissions and        *
++ * limitations under the License.                                             *
++ *                                                                            *
++ *****************************************************************************/
++
++/* os */
++#define OS_LINUX
++/* #undef OS_WINDOWS */
++/* #undef OS_MACOSX */
++/* #undef OS_IOS */
++
++/* processor */
++#define ARCH_X86_64
++/* #undef ARCH_MIPS64 */
++/* #undef ARCH_AARCH64 */
++/* #undef ARCH_RISCV64 */
++
++/* #undef USE_DEV_RANDOM */
++
++#define USE_ASM
++/* control which asm to generate, make it easier to test new asm code */
++#define USE_ASM_ADD
++#define USE_ASM_CPUID
++#define USE_ASM_DIV
++#define USE_ASM_LEHMER
++#define USE_ASM_MUL
++#define USE_ASM_SHIFT
++#define USE_ASM_U256_ADD
++#define USE_ASM_U256_DIV
++/* #undef USE_ASM_U256_FMOD */
++#define USE_ASM_U256_MONT
++#define USE_ASM_U256_MUL
++#define USE_ASM_U256_SHIFT
++#define USE_ASM_UTILS
++
++/* endianess 
++ * 0 : big endian
++ * 1 : little endian
++ */
++#define ENDIANESS 1
++
++// /* bits */
++/* #undef SIXTY_FOUR_BIT_LONG */
++/* #undef SIXTY_FOUR_BIT */
++
++/* thread */
++#define HAVE_PTHREAD
++/* #undef HAVE_WIN32_THREAD */
++/* #undef HAVE_NO_THREAD */
++
++/* header file */
++#define HAVE_ALLOCA_H
++/* #undef HAVE_IMMINTRIN_H */
++#define HAVE_SYS_RANDOM_H
++
++/* function */
++#define HAVE_GETRANDOM
++#define HAVE_GETENTROPY
+diff --git src/ll/ll_add-x64.s src/ll/ll_add-x64.s
+new file mode 100644
+index 0000000..34c6116
+--- /dev/null
++++ src/ll/ll_add-x64.s
+@@ -0,0 +1,161 @@
++.text	
++
++
++.globl	ll_add_limb
++
++.type	ll_add_limb,@function
++.align	32
++ll_add_limb:
++	movq	%rdx,%rax
++	testq	%rcx,%rcx
++	jz	.ll_add_limb_done
++	xorq	%rax,%rax
++	movq	0(%rsi),%r9
++	leaq	8(%rsi),%rsi
++	adcq	%rdx,%r9
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jz	.ll_add_limb_done
++.ll_add_limb_loop:
++	movq	0(%rsi),%r9
++	leaq	8(%rsi),%rsi
++	adcq	$0,%r9
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jnz	.ll_add_limb_loop
++
++.ll_add_limb_done:
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_add_limb,.-ll_add_limb
++
++
++
++.globl	ll_add_limbs
++
++.type	ll_add_limbs,@function
++.align	32
++ll_add_limbs:
++	xorq	%rax,%rax
++	testq	%rcx,%rcx
++	jz	.ll_add_limbs_done
++.ll_add_limbs_loop:
++	movq	0(%rsi),%r9
++	movq	0(%rdx),%r10
++	leaq	8(%rsi),%rsi
++	adcq	%r10,%r9
++	leaq	8(%rdx),%rdx
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jnz	.ll_add_limbs_loop
++
++.ll_add_limbs_done:
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_add_limbs,.-ll_add_limbs
++
++
++
++.globl	ll_sub_limb
++
++.type	ll_sub_limb,@function
++.align	32
++ll_sub_limb:
++	movq	%rdx,%rax
++	testq	%rcx,%rcx
++	jz	.ll_sub_limb_done
++	xorq	%rax,%rax
++	movq	0(%rsi),%r9
++	leaq	8(%rsi),%rsi
++	sbbq	%rdx,%r9
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jz	.ll_sub_limb_done
++.ll_sub_limb_loop:
++	movq	0(%rsi),%r9
++	leaq	8(%rsi),%rsi
++	sbbq	$0,%r9
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jnz	.ll_sub_limb_loop
++
++.ll_sub_limb_done:
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_sub_limb,.-ll_sub_limb
++
++
++
++.globl	ll_sub_limbs
++
++.type	ll_sub_limbs,@function
++.align	32
++ll_sub_limbs:
++	xorq	%rax,%rax
++	testq	%rcx,%rcx
++	jz	.ll_sub_limbs_done
++.ll_sub_limbs_loop:
++	movq	0(%rsi),%r9
++	movq	0(%rdx),%r10
++	leaq	8(%rsi),%rsi
++	sbbq	%r10,%r9
++	leaq	8(%rdx),%rdx
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jnz	.ll_sub_limbs_loop
++
++.ll_sub_limbs_done:
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_sub_limbs,.-ll_sub_limbs
++
++
++
++.globl	ll_mont_cond_sub_limbs
++.type	ll_mont_cond_sub_limbs,@function
++.align	32
++ll_mont_cond_sub_limbs:
++	movq	%rcx,%r8
++	testq	%rcx,%rcx
++	jz	.ll_mont_cond_sub_limbs_done
++.ll_mont_cond_sub_limbs_loop:
++	movq	0(%rsi),%r9
++	movq	0(%rdx),%r10
++	sbbq	%r10,%r9
++	leaq	8(%rsi),%rsi
++	leaq	8(%rdx),%rdx
++	movq	%r9,0(%rdi)
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jnz	.ll_mont_cond_sub_limbs_loop
++
++	movq	0(%rsi),%r9
++	sbbq	$0,%r9
++	leaq	-8(%rsi),%rsi
++	leaq	-8(%rdi),%rdi
++	cmovncq	%rdi,%rsi
++.ll_mont_cond_sub_limbs_move_loop:
++	movq	0(%rsi),%r9
++	leaq	-8(%rsi),%rsi
++	movq	%r9,0(%rdi)
++	leaq	-8(%rdi),%rdi
++	decq	%r8
++	jnz	.ll_mont_cond_sub_limbs_move_loop
++
++.ll_mont_cond_sub_limbs_done:
++	.byte	0xf3,0xc3
++.size	ll_mont_cond_sub_limbs,.-ll_mont_cond_sub_limbs
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_cpuid-x86.s src/ll/ll_cpuid-x86.s
+new file mode 100644
+index 0000000..b9534a1
+--- /dev/null
++++ src/ll/ll_cpuid-x86.s
+@@ -0,0 +1,25 @@
++.text	
++
++.globl	ll_cpuid_x86
++.type	ll_cpuid_x86,@function
++.align	32
++ll_cpuid_x86:
++	movl	%edi,%eax
++	movq	%rdx,%r10
++	movq	%rcx,%r11
++	movl	%esi,%ecx
++	cpuid
++	movl	%eax,0(%r10)
++	movl	%ebx,0(%r11)
++	movl	%ecx,0(%r8)
++	movl	%edx,0(%r9)
++	.byte	0xf3,0xc3
++.size	ll_cpuid_x86,.-ll_cpuid_x86
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_div-x64.s src/ll/ll_div-x64.s
+new file mode 100644
+index 0000000..c69a36b
+--- /dev/null
++++ src/ll/ll_div-x64.s
+@@ -0,0 +1,205 @@
++.text	
++.Llookup_table:
++.value	0x7fd,0x7f5,0x7ed,0x7e5,0x7dd,0x7d5,0x7ce,0x7c6,0x7bf,0x7b7,0x7b0,0x7a8,0x7a1,0x79a,0x792,0x78b
++.value	0x784,0x77d,0x776,0x76f,0x768,0x761,0x75b,0x754,0x74d,0x747,0x740,0x739,0x733,0x72c,0x726,0x720
++.value	0x719,0x713,0x70d,0x707,0x700,0x6fa,0x6f4,0x6ee,0x6e8,0x6e2,0x6dc,0x6d6,0x6d1,0x6cb,0x6c5,0x6bf
++.value	0x6ba,0x6b4,0x6ae,0x6a9,0x6a3,0x69e,0x698,0x693,0x68d,0x688,0x683,0x67d,0x678,0x673,0x66e,0x669
++.value	0x664,0x65e,0x659,0x654,0x64f,0x64a,0x645,0x640,0x63c,0x637,0x632,0x62d,0x628,0x624,0x61f,0x61a
++.value	0x616,0x611,0x60c,0x608,0x603,0x5ff,0x5fa,0x5f6,0x5f1,0x5ed,0x5e9,0x5e4,0x5e0,0x5dc,0x5d7,0x5d3
++.value	0x5cf,0x5cb,0x5c6,0x5c2,0x5be,0x5ba,0x5b6,0x5b2,0x5ae,0x5aa,0x5a6,0x5a2,0x59e,0x59a,0x596,0x592
++.value	0x58e,0x58a,0x586,0x583,0x57f,0x57b,0x577,0x574,0x570,0x56c,0x568,0x565,0x561,0x55e,0x55a,0x556
++.value	0x553,0x54f,0x54c,0x548,0x545,0x541,0x53e,0x53a,0x537,0x534,0x530,0x52d,0x52a,0x526,0x523,0x520
++.value	0x51c,0x519,0x516,0x513,0x50f,0x50c,0x509,0x506,0x503,0x500,0x4fc,0x4f9,0x4f6,0x4f3,0x4f0,0x4ed
++.value	0x4ea,0x4e7,0x4e4,0x4e1,0x4de,0x4db,0x4d8,0x4d5,0x4d2,0x4cf,0x4cc,0x4ca,0x4c7,0x4c4,0x4c1,0x4be
++.value	0x4bb,0x4b9,0x4b6,0x4b3,0x4b0,0x4ad,0x4ab,0x4a8,0x4a5,0x4a3,0x4a0,0x49d,0x49b,0x498,0x495,0x493
++.value	0x490,0x48d,0x48b,0x488,0x486,0x483,0x481,0x47e,0x47c,0x479,0x477,0x474,0x472,0x46f,0x46d,0x46a
++.value	0x468,0x465,0x463,0x461,0x45e,0x45c,0x459,0x457,0x455,0x452,0x450,0x44e,0x44b,0x449,0x447,0x444
++.value	0x442,0x440,0x43e,0x43b,0x439,0x437,0x435,0x432,0x430,0x42e,0x42c,0x42a,0x428,0x425,0x423,0x421
++.value	0x41f,0x41d,0x41b,0x419,0x417,0x414,0x412,0x410,0x40e,0x40c,0x40a,0x408,0x406,0x404,0x402,0x400
++
++.type	__ll_reciprocal1,@function
++.align	32
++__ll_reciprocal1:
++
++	movq	%rdi,%r9
++	movq	%rdi,%rcx
++	shrq	$55,%r9
++	leaq	.Llookup_table(%rip),%r8
++	subq	$256,%r9
++	shrq	$24,%rcx
++	movzwl	(%r8,%r9,2),%eax
++	incq	%rcx
++	movq	%rax,%r9
++	imull	%eax,%eax
++	shlq	$11,%r9
++	imulq	%rcx,%rax
++	decq	%r9
++	shrq	$40,%rax
++	subq	%rax,%r9
++
++	movq	$0x1000000000000000,%r8
++	movq	%r9,%rax
++	imulq	%r9,%rcx
++	shlq	$13,%rax
++	subq	%rcx,%r8
++	movq	%rdi,%rdx
++	movq	%rdi,%rcx
++	imulq	%r9,%r8
++	shrq	$1,%rcx
++	andq	$1,%rdx
++	shrq	$47,%r8
++	addq	%rdx,%rcx
++	addq	%r8,%rax
++
++	negq	%rdx
++	imulq	%rax,%rcx
++	movq	%rax,%r8
++	shrq	$1,%rax
++	andq	%rdx,%rax
++	subq	%rcx,%rax
++
++	mulq	%r8
++	shlq	$31,%r8
++	shrq	$1,%rdx
++	movq	%rdi,%rax
++	addq	%rdx,%r8
++
++	mulq	%r8
++	addq	%rdi,%rax
++	movq	%r8,%rax
++	adcq	%rdi,%rdx
++	subq	%rdx,%rax
++
++	.byte	0xf3,0xc3
++.size	__ll_reciprocal1,.-__ll_reciprocal1
++
++
++
++.globl	ll_reciprocal1
++.type	ll_reciprocal1,@function
++.align	32
++ll_reciprocal1:
++	call	__ll_reciprocal1
++	.byte	0xf3,0xc3
++.size	ll_reciprocal1,.-ll_reciprocal1
++
++
++
++.globl	ll_reciprocal2
++.type	ll_reciprocal2,@function
++.align	32
++ll_reciprocal2:
++	call	__ll_reciprocal1
++	movq	%rax,%rcx
++	imulq	%rdi,%rcx
++	addq	%rsi,%rcx
++	jnc	.L1
++	movq	%rcx,%r8
++	subq	%rdi,%rcx
++	decq	%rax
++	cmovcq	%r8,%rcx
++	adcq	$0,%rax
++	subq	%rdi,%rcx
++	decq	%rax
++.L1:
++	movq	%rax,%r9
++	mulq	%rsi
++	movq	%rax,%r8
++	addq	%rdx,%rcx
++	movq	%r9,%rax
++	jnc	.L2
++	subq	%rsi,%r8
++	decq	%rax
++	sbbq	%rdi,%rcx
++	decq	%rax
++	adcq	$0,%rax
++.L2:
++	.byte	0xf3,0xc3
++.size	ll_reciprocal2,.-ll_reciprocal2
++
++
++.globl	ll_div2by1_pi1
++.type	ll_div2by1_pi1,@function
++.align	32
++ll_div2by1_pi1:
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	movq	%rcx,%rax
++	movq	%rdx,%r10
++	mulq	%r9
++	incq	%r9
++	addq	%r8,%rax
++	adcq	%r9,%rdx
++	xorq	%r11,%r11
++	movq	%rdx,%rcx
++	imulq	%r10,%rdx
++	subq	%rdx,%r8
++	cmpq	%rax,%r8
++	cmovaeq	%r10,%r11
++	adcq	$0,%rcx
++	addq	%r11,%r8
++	movq	$0,8(%rdi)
++	movq	%r8,%r9
++	subq	%r10,%r8
++	cmovncq	%r8,%r9
++	sbbq	$0,%rcx
++
++	movq	%r9,0(%rdi)
++	movq	%rcx,%rax
++	.byte	0xf3,0xc3
++.size	ll_div2by1_pi1,.-ll_div2by1_pi1
++
++
++
++.globl	ll_div3by2_pi1
++.type	ll_div3by2_pi1,@function
++.align	32
++ll_div3by2_pi1:
++	movq	8(%rsi),%r9
++	movq	16(%rsi),%r10
++	movq	%rcx,%rax
++	movq	0(%rdx),%r11
++	movq	%rdx,%r8
++	mulq	%r10
++	addq	%r9,%rax
++	adcq	%r10,%rdx
++	movq	8(%r8),%r10
++	movq	0(%rsi),%r8
++	movq	%rdx,%rcx
++	imulq	%r10,%rdx
++	movq	%rax,%rsi
++	movq	%r11,%rax
++	subq	%rdx,%r9
++	mulq	%rcx
++	subq	%rax,%r8
++	sbbq	%rdx,%r9
++	movq	%r8,%rax
++	movq	%r9,%rdx
++	subq	%r11,%r8
++	sbbq	%r10,%r9
++	movq	$0,16(%rdi)
++	cmpq	%rsi,%r9
++	cmovbq	%r8,%rax
++	cmovbq	%r9,%rdx
++	adcq	$1,%rcx
++	movq	%rax,%r8
++	movq	%rdx,%r9
++	subq	%r11,%rax
++	sbbq	%r10,%rdx
++	cmovncq	%rax,%r8
++	cmovncq	%rdx,%r9
++	sbbq	$0,%rcx
++
++	movq	%r8,0(%rdi)
++	movq	%r9,8(%rdi)
++	movq	%rcx,%rax
++	.byte	0xf3,0xc3
++.size	ll_div3by2_pi1,.-ll_div3by2_pi1
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_lehmer-x64.s src/ll/ll_lehmer-x64.s
+new file mode 100644
+index 0000000..ae5a15d
+--- /dev/null
++++ src/ll/ll_lehmer-x64.s
+@@ -0,0 +1,352 @@
++.text	
++
++.align	8
++.Linverse_table:
++.byte	255,251,247,243,239,236,233,229,226,223,220,217,214,211,209,206
++.byte	203,201,198,196,194,191,189,187,185,183,181,179,177,175,173,171
++.byte	169,167,166,164,162,161,159,158,156,155,153,152,150,149,147,146
++.byte	145,143,142,141,140,139,137,136,135,134,133,132,131,130,129,128
++
++.type	ll_div_11,@function
++.align	32
++ll_div_11:
++	xorq	%r10,%r10
++	xorq	%r12,%r12
++	movq	$63,%rax
++	bsrq	%r15,%r10
++	movq	%rax,%rcx
++	bsrq	%r13,%r12
++	subq	%r10,%rcx
++	subq	%r12,%rax
++	incq	%rcx
++	movq	%r15,%rbx
++	movq	%r13,%r9
++	shlq	%cl,%rbx
++	leaq	.Linverse_table(%rip),%r12
++	movq	%rax,%rcx
++	shrq	$58,%rbx
++	shlq	%cl,%r9
++	movzbl	(%r12,%rbx,1),%eax
++	shrq	$8,%r9
++	addq	%r10,%rcx
++	mulq	%r9
++	movq	%r13,%r12
++	shrq	%cl,%rax
++	movq	%r15,%r9
++	movq	%rax,%r10
++	mulq	%r15
++	xorq	%rbx,%rbx
++	subq	%rax,%r12
++	cmpq	%r12,%r15
++	setbe	%bl
++	negq	%rbx
++	subq	%rbx,%r10
++	andq	%rbx,%r9
++	movq	%r10,%rax
++	subq	%r9,%r12
++
++	cmpq	%r12,%r15
++	ja	.ll_div_11_done
++	xorq	%rdx,%rdx
++	movq	%r13,%rax
++	divq	%r15
++	movq	%rdx,%r12
++
++.ll_div_11_done:
++	movq	%r15,%r13
++	movq	%r12,%r15
++	.byte	0xf3,0xc3
++.size	ll_div_11,.-ll_div_11
++
++
++
++.type	ll_div_22,@function
++.align	32
++ll_div_22:
++	pushq	%r15
++	xorq	%r10,%r10
++	xorq	%rcx,%rcx
++	movq	$63,%r9
++	bsrq	%r12,%rcx
++	bsrq	%r14,%r10
++	xorq	%rax,%rax
++	subq	%r10,%rcx
++	movq	%r14,%r10
++
++
++	movq	%r15,%rdx
++	movq	%rcx,%rbx
++	subq	%rcx,%r9
++	shlq	%cl,%r14
++	shlq	%cl,%r15
++	movq	%r9,%rcx
++	shrq	$1,%rdx
++	shrq	%cl,%rdx
++	movq	%rbx,%r9
++	orq	%rdx,%r14
++	incq	%r9
++
++.ll_div_22_loop:
++	movq	%r13,%rdx
++	movq	%r12,%rbx
++	shlq	$1,%rax
++	subq	%r15,%rdx
++	sbbq	%r14,%rbx
++	cmovncq	%rdx,%r13
++	cmovncq	%rbx,%r12
++	sbbq	$0,%rax
++	shrdq	$1,%r14,%r15
++	incq	%rax
++	shrq	$1,%r14
++	decq	%r9
++	jnz	.ll_div_22_loop
++
++	movq	%r13,%r15
++	movq	%r12,%r14
++	popq	%r13
++	movq	%r10,%r12
++	.byte	0xf3,0xc3
++.size	ll_div_22,.-ll_div_22
++
++
++
++.globl	ll_lehmer_exgcd11
++.type	ll_lehmer_exgcd11,@function
++.align	32
++ll_lehmer_exgcd11:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++
++	pushq	%rdi
++	movq	%rsi,%r13
++	movq	%rdx,%r15
++	xorq	%r14,%r14
++
++
++	movq	$1,%rdi
++	xorq	%rsi,%rsi
++	xorq	%r8,%r8
++	movq	$1,%r11
++
++	cmpq	%r13,%r15
++	jae	.ll_lehmer_exgcd11_swap
++	jmp	.ll_lehmer_exgcd11_loop
++
++.ll_lehmer_exgcd11_swap:
++
++	movq	$1,%rsi
++	xorq	%rdi,%rdi
++	xorq	%r11,%r11
++	movq	$1,%r8
++
++	movq	%r13,%rdx
++	movq	%r15,%r13
++	incq	%r14
++	movq	%rdx,%r15
++
++.ll_lehmer_exgcd11_loop:
++	testq	%r15,%r15
++	jz	.ll_lehmer_exgcd11_done
++	call	ll_div_11
++	movq	%rax,%rbx
++	mulq	%r8
++	incq	%r14
++	addq	%rdi,%rax
++	movq	%r8,%rdi
++	movq	%rax,%r8
++	movq	%rbx,%rax
++	mulq	%r11
++	addq	%rsi,%rax
++	movq	%r11,%rsi
++	movq	%rax,%r11
++	jmp	.ll_lehmer_exgcd11_loop
++
++.ll_lehmer_exgcd11_done:
++	movq	%rdi,%rbx
++	movq	%r14,%rax
++	popq	%rdi
++	movq	%rbx,0(%rdi)
++	movq	%rsi,8(%rdi)
++	movq	%r8,16(%rdi)
++	movq	%r11,24(%rdi)
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_lehmer_exgcd11,.-ll_lehmer_exgcd11
++
++
++
++.globl	ll_lehmer_simulate
++.type	ll_lehmer_simulate,@function
++.align	32
++ll_lehmer_simulate:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++
++
++	pushq	%rdi
++
++	subq	$8,%rsp
++	movq	$0x100000000,%rax
++	movq	%rsi,%r12
++	movq	%rdx,%r13
++	movq	%rcx,%r14
++	movq	%r8,%r15
++	xorq	%rbp,%rbp
++	movq	%rax,0(%rsp)
++
++
++	movq	$1,%rdi
++	xorq	%rsi,%rsi
++	xorq	%r8,%r8
++	movq	$1,%r11
++
++	testq	%r14,%r14
++	jz	.ll_lehmer_simulate_done
++
++	movq	%r13,%rdx
++	movq	%r12,%rbx
++	subq	%r15,%rdx
++	sbbq	%r14,%rbx
++	jc	.ll_lehmer_simulate_swap
++	jmp	.ll_lehmer_simulate_div2_loop
++
++.ll_lehmer_simulate_swap:
++
++	movq	$1,%rsi
++	xorq	%rdi,%rdi
++	xorq	%r11,%r11
++	movq	$1,%r8
++
++	movq	%r13,%rdx
++	movq	%r12,%rbx
++	movq	%r15,%r13
++	movq	%r14,%r12
++	incq	%rbp
++	movq	%rdx,%r15
++	movq	%rbx,%r14
++
++.ll_lehmer_simulate_div2_loop:
++	cmpq	%r12,0(%rsp)
++	ja	.ll_lehmer_simulate_div1_loop_pre
++
++	movq	%r13,%rdx
++	movq	%r12,%rbx
++	subq	%r15,%rdx
++	sbbq	%r14,%rbx
++	cmpq	%r14,%rbx
++	ja	.do_div2
++	testq	%rbx,%rbx
++	jz	.ll_lehmer_simulate_done
++	movq	%r8,%rax
++	movq	%r15,%r13
++	movq	%r14,%r12
++	addq	%rdi,%r8
++	movq	%rax,%rdi
++	incq	%rbp
++	movq	%r11,%rax
++	movq	%rdx,%r15
++	movq	%rbx,%r14
++	addq	%rsi,%r11
++	movq	%rax,%rsi
++	jmp	.ll_lehmer_simulate_div2_loop
++
++.do_div2:
++	call	ll_div_22
++	testq	%r14,%r14
++	jz	.ll_lehmer_simulate_done
++	movq	%rax,%rbx
++	mulq	%r8
++	addq	%rdi,%rax
++	movq	%r8,%rdi
++	movq	%rax,%r8
++	movq	%rbx,%rax
++	mulq	%r11
++	incq	%rbp
++	addq	%rsi,%rax
++	movq	%r11,%rsi
++	movq	%rax,%r11
++	jmp	.ll_lehmer_simulate_div2_loop
++
++.ll_lehmer_simulate_div1_loop_pre:
++	movq	$0x200000000,%rax
++	movq	$32,%rcx
++	movq	%rax,0(%rsp)
++	shrdq	%cl,%r12,%r13
++	shrdq	%cl,%r14,%r15
++
++.ll_lehmer_simulate_div1_loop:
++
++	movq	%r13,%rdx
++	subq	%r15,%rdx
++	cmpq	%r15,%rdx
++	ja	.do_div1
++	cmpq	%rdx,0(%rsp)
++	ja	.ll_lehmer_simulate_done
++	movq	%r8,%rax
++	movq	%r15,%r13
++	addq	%rdi,%r8
++	movq	%rax,%rdi
++	movq	%r11,%rax
++	movq	%rdx,%r15
++	incq	%rbp
++	addq	%rsi,%r11
++	movq	%rax,%rsi
++	jmp	.ll_lehmer_simulate_div1_loop
++
++.do_div1:
++	call	ll_div_11
++	cmpq	%r15,0(%rsp)
++	ja	.ll_lehmer_simulate_done
++	movq	%rax,%rbx
++	mulq	%r8
++	addq	%rdi,%rax
++	movq	%r8,%rdi
++	movq	%rax,%r8
++	movq	%rbx,%rax
++	mulq	%r11
++	incq	%rbp
++	addq	%rsi,%rax
++	movq	%r11,%rsi
++	movq	%rax,%r11
++	jmp	.ll_lehmer_simulate_div1_loop
++
++.ll_lehmer_simulate_done:
++	movq	%rbp,%rax
++	movq	%rdi,%rdx
++	addq	$8,%rsp
++	popq	%rdi
++
++	movq	%rdx,0(%rdi)
++	movq	%rsi,8(%rdi)
++	movq	%r8,16(%rdi)
++	movq	%r11,24(%rdi)
++
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_lehmer_simulate,.-ll_lehmer_simulate
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_mul-x64.s src/ll/ll_mul-x64.s
+new file mode 100644
+index 0000000..ec0a257
+--- /dev/null
++++ src/ll/ll_mul-x64.s
+@@ -0,0 +1,129 @@
++.text	
++
++.globl	ll_mul_limb
++
++.type	ll_mul_limb,@function
++.align	32
++ll_mul_limb:
++	movq	%rdx,%r8
++	xorq	%r10,%r10
++
++.ll_mul_limb_loop:
++	testq	%rcx,%rcx
++	jz	.ll_mul_limb_done
++	movq	0(%rsi),%rax
++	mulq	%r8
++	leaq	8(%rsi),%rsi
++	addq	%rax,%r10
++	adcq	$0,%rdx
++	movq	%r10,0(%rdi)
++	movq	%rdx,%r10
++	leaq	8(%rdi),%rdi
++	decq	%rcx
++	jmp	.ll_mul_limb_loop
++
++.ll_mul_limb_done:
++	movq	%r10,0(%rdi)
++	movq	%r10,%rax
++	.byte	0xf3,0xc3
++.size	ll_mul_limb,.-ll_mul_limb
++
++.globl	ll_muladd_limb
++
++.type	ll_muladd_limb,@function
++.align	32
++ll_muladd_limb:
++	pushq	%rbp
++	xorq	%rbp,%rbp
++	movq	%rdx,%r9
++	xorq	%r10,%r10
++
++.ll_muladd_limb_mul_loop:
++	cmpq	%r8,%rbp
++	je	.ll_muladd_limb_add_loop
++	movq	0(%rsi),%rax
++	leaq	8(%rsi),%rsi
++	mulq	%r9
++	addq	0(%rdi),%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	adcq	$0,%rdx
++	movq	%r10,0(%rdi)
++	leaq	8(%rdi),%rdi
++	movq	%rdx,%r10
++	incq	%rbp
++	jmp	.ll_muladd_limb_mul_loop
++
++.ll_muladd_limb_add_loop:
++	cmpq	%rcx,%rbp
++	jge	.ll_muladd_limb_done
++	movq	0(%rdi),%r11
++	incq	%rbp
++	addq	%r10,%r11
++	movq	$0,%r10
++	movq	%r11,0(%rdi)
++	setc	%r10b
++	leaq	8(%rdi),%rdi
++	jmp	.ll_muladd_limb_add_loop
++
++.ll_muladd_limb_done:
++	movq	%r10,0(%rdi)
++	movq	%r10,%rax
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_muladd_limb,.-ll_muladd_limb
++
++
++
++.globl	ll_mulsub_limb
++
++.type	ll_mulsub_limb,@function
++.align	32
++ll_mulsub_limb:
++	pushq	%rbp
++	xorq	%rbp,%rbp
++	movq	%rdx,%r9
++	xorq	%r10,%r10
++
++.ll_mulsub_limb_mul_loop:
++	cmpq	%r8,%rbp
++	je	.ll_mulsub_limb_sub_loop
++	movq	0(%rsi),%rax
++	leaq	8(%rsi),%rsi
++	mulq	%r9
++	movq	0(%rdi),%r11
++	addq	%rax,%r10
++	adcq	$0,%rdx
++	subq	%r10,%r11
++	adcq	$0,%rdx
++	movq	%r11,0(%rdi)
++	movq	%rdx,%r10
++	leaq	8(%rdi),%rdi
++	incq	%rbp
++	jmp	.ll_mulsub_limb_mul_loop
++
++.ll_mulsub_limb_sub_loop:
++	cmpq	%rcx,%rbp
++	jge	.ll_mulsub_limb_done
++	movq	0(%rdi),%r11
++	incq	%rbp
++	subq	%r10,%r11
++	movq	$0,%r10
++	movq	%r11,0(%rdi)
++	setc	%r10b
++	leaq	8(%rdi),%rdi
++	jmp	.ll_mulsub_limb_sub_loop
++
++.ll_mulsub_limb_done:
++	movq	%r10,%rax
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_mulsub_limb,.-ll_mulsub_limb
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_shift-x64.s src/ll/ll_shift-x64.s
+new file mode 100644
+index 0000000..07fa272
+--- /dev/null
++++ src/ll/ll_shift-x64.s
+@@ -0,0 +1,150 @@
++.text	
++
++.globl	ll_lshift
++
++.type	ll_lshift,@function
++.align	32
++ll_lshift:
++	xorq	%rax,%rax
++	testq	%rdx,%rdx
++	jz	.ll_lshift_done_ret
++	movq	%rcx,%r8
++	xorq	%r10,%r10
++	shrq	$6,%r8
++	andq	$63,%rcx
++	movq	%rdx,%rax
++	addq	%r8,%rax
++	leaq	-8(%rsi,%rdx,8),%rsi
++	leaq	0(%rdi,%rax,8),%rdi
++	movq	%rdi,%r11
++	testq	%rcx,%rcx
++	jnz	.ll_lshift_loop
++	movq	%r10,0(%rdi)
++	leaq	-8(%rdi),%rdi
++	jmp	.ll_lshift_copy
++
++.ll_lshift_loop:
++	testq	%rdx,%rdx
++	jz	.ll_lshift_last_limb
++	movq	0(%rsi),%r9
++	leaq	-8(%rsi),%rsi
++	shldq	%cl,%r9,%r10
++	decq	%rdx
++	movq	%r10,0(%rdi)
++	movq	%r9,%r10
++	leaq	-8(%rdi),%rdi
++	jmp	.ll_lshift_loop
++
++.ll_lshift_last_limb:
++	shlq	%cl,%r9
++	movq	%r9,0(%rdi)
++	leaq	-8(%rdi),%rdi
++	jmp	.ll_lshift_clear_lower_limbs
++
++.ll_lshift_copy:
++	testq	%rdx,%rdx
++	jz	.ll_lshift_clear_lower_limbs
++	movq	0(%rsi),%r10
++	leaq	-8(%rsi),%rsi
++	movq	%r10,0(%rdi)
++	decq	%rdx
++	leaq	-8(%rdi),%rdi
++	jmp	.ll_lshift_copy
++
++.ll_lshift_clear_lower_limbs:
++	xorq	%r9,%r9
++.ll_lshift_clear_loop:
++	testq	%r8,%r8
++	jz	.ll_lshift_done
++	movq	%r9,0(%rdi)
++	decq	%r8
++	leaq	-8(%rdi),%rdi
++	jmp	.ll_lshift_clear_loop
++
++.ll_lshift_done:
++	movq	0(%r11),%rax
++	.byte	0xf3,0xc3
++.ll_lshift_done_ret:
++	.byte	0xf3,0xc3
++.size	ll_lshift,.-ll_lshift
++
++
++
++.globl	ll_rshift
++
++.type	ll_rshift,@function
++.align	32
++ll_rshift:
++	xorq	%rax,%rax
++	testq	%rdx,%rdx
++	jz	.ll_rshift_done
++	movq	%rcx,%r8
++	shrq	$6,%r8
++	andq	$63,%rcx
++	cmpq	%rdx,%r8
++	jae	.ll_rshift_r_is_zero
++	subq	%r8,%rdx
++	decq	%rdx
++	leaq	0(%rsi,%r8,8),%rsi
++	movq	0(%rsi),%rax
++	testq	%rcx,%rcx
++	jnz	.ll_rshift_loop
++	incq	%rdx
++	jmp	.ll_rshift_copy
++
++.ll_rshift_r_is_zero:
++	testq	%rdx,%rdx
++	jz	.ll_rshift_done
++	movq	%rax,0(%rdi)
++	decq	%rdx
++	leaq	8(%rdi),%rdi
++	jmp	.ll_rshift_r_is_zero
++
++.ll_rshift_loop:
++	leaq	8(%rsi),%rsi
++	testq	%rdx,%rdx
++	jz	.ll_rshift_last_limb
++	movq	0(%rsi),%r10
++	shrdq	%cl,%r10,%rax
++	decq	%rdx
++	movq	%rax,0(%rdi)
++	movq	%r10,%rax
++	leaq	8(%rdi),%rdi
++	jmp	.ll_rshift_loop
++
++.ll_rshift_last_limb:
++	shrq	%cl,%rax
++	movq	%rax,0(%rdi)
++	leaq	8(%rdi),%rdi
++
++.ll_rshift_clear_upper_limbs:
++	xorq	%r9,%r9
++.ll_rshift_clear_loop:
++	testq	%r8,%r8
++	jz	.ll_rshift_done
++	movq	%r9,0(%rdi)
++	decq	%r8
++	leaq	8(%rdi),%rdi
++	jmp	.ll_rshift_clear_loop
++
++.ll_rshift_copy:
++	testq	%rdx,%rdx
++	jz	.ll_rshift_done
++	movq	0(%rsi),%rax
++	leaq	8(%rsi),%rsi
++	movq	%rax,0(%rdi)
++	decq	%rdx
++	leaq	8(%rdi),%rdi
++	jmp	.ll_rshift_copy
++
++.ll_rshift_done:
++	.byte	0xf3,0xc3
++.size	ll_rshift,.-ll_rshift
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_u256_add-x64.s src/ll/ll_u256_add-x64.s
+new file mode 100644
+index 0000000..6336dc6
+--- /dev/null
++++ src/ll/ll_u256_add-x64.s
+@@ -0,0 +1,103 @@
++.text	
++
++.globl	ll_u256_add_limb
++
++.type	ll_u256_add_limb,@function
++.align	32
++ll_u256_add_limb:
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	xorq	%rax,%rax
++	addq	%rdx,%r8
++	movq	16(%rsi),%r10
++	adcq	$0,%r9
++	movq	%r8,0(%rdi)
++	movq	24(%rsi),%r11
++	adcq	$0,%r10
++	movq	%r9,8(%rdi)
++	adcq	$0,%r11
++	movq	%r10,16(%rdi)
++	movq	%r11,24(%rdi)
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_u256_add_limb,.-ll_u256_add_limb
++
++
++
++.globl	ll_u256_add
++
++.type	ll_u256_add,@function
++.align	32
++ll_u256_add:
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	xorq	%rax,%rax
++	addq	0(%rdx),%r8
++	movq	16(%rsi),%r10
++	adcq	8(%rdx),%r9
++	movq	%r8,0(%rdi)
++	movq	24(%rsi),%r11
++	adcq	16(%rdx),%r10
++	movq	%r9,8(%rdi)
++	adcq	24(%rdx),%r11
++	movq	%r10,16(%rdi)
++	movq	%r11,24(%rdi)
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_u256_add,.-ll_u256_add
++
++
++
++.globl	ll_u256_sub_limb
++
++.type	ll_u256_sub_limb,@function
++.align	32
++ll_u256_sub_limb:
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	xorq	%rax,%rax
++	subq	%rdx,%r8
++	movq	16(%rsi),%r10
++	sbbq	$0,%r9
++	movq	%r8,0(%rdi)
++	movq	24(%rsi),%r11
++	sbbq	$0,%r10
++	movq	%r9,8(%rdi)
++	sbbq	$0,%r11
++	movq	%r10,16(%rdi)
++	movq	%r11,24(%rdi)
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_u256_sub_limb,.-ll_u256_sub_limb
++
++
++
++.globl	ll_u256_sub
++
++.type	ll_u256_sub,@function
++.align	32
++ll_u256_sub:
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	xorq	%rax,%rax
++	subq	0(%rdx),%r8
++	movq	16(%rsi),%r10
++	sbbq	8(%rdx),%r9
++	movq	%r8,0(%rdi)
++	movq	24(%rsi),%r11
++	sbbq	16(%rdx),%r10
++	movq	%r9,8(%rdi)
++	sbbq	24(%rdx),%r11
++	movq	%r10,16(%rdi)
++	movq	%r11,24(%rdi)
++	adcq	$0,%rax
++	.byte	0xf3,0xc3
++.size	ll_u256_sub,.-ll_u256_sub
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_u256_div-x64.s src/ll/ll_u256_div-x64.s
+new file mode 100644
+index 0000000..8802f31
+--- /dev/null
++++ src/ll/ll_u256_div-x64.s
+@@ -0,0 +1,437 @@
++.text	
++
++.globl	ll_naive_div_1_limb
++.type	ll_naive_div_1_limb,@function
++.align	32
++ll_naive_div_1_limb:
++	leaq	-16(%rdx,%r8,8),%r9
++	leaq	-8(%rsi,%r8,8),%rsi
++
++	movq	0(%rcx),%rcx
++	movq	8(%r9),%rdx
++	cmpq	%rcx,%rdx
++	jb	.ll_naive_div_1_limb_loop
++	movq	%rdx,%rax
++	xorq	%rdx,%rdx
++	divq	%rcx
++	movq	%rax,0(%rsi)
++
++.ll_naive_div_1_limb_loop:
++	subq	$8,%rsi
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_1_limb_done
++	movq	0(%r9),%rax
++	divq	%rcx
++	subq	$8,%r9
++	movq	%rax,0(%rsi)
++	jmp	.ll_naive_div_1_limb_loop
++
++.ll_naive_div_1_limb_done:
++	movq	%rdx,0(%rdi)
++	.byte	0xf3,0xc3
++.size	ll_naive_div_1_limb,.-ll_naive_div_1_limb
++
++
++
++.globl	ll_naive_div_2_limbs
++.type	ll_naive_div_2_limbs,@function
++.align	32
++ll_naive_div_2_limbs:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++
++	cmpq	$2,%r8
++	jl	.ll_naive_div_2_limbs_done
++	ja	.ll_naive_div_2_limbs_begin
++	incq	%r8
++
++.ll_naive_div_2_limbs_begin:
++	leaq	-24(%rdx,%r8,8),%r9
++	leaq	-24(%rsi,%r8,8),%rsi
++	movq	8(%r9),%r12
++	movq	16(%r9),%r13
++	movq	0(%rcx),%r10
++	movq	8(%rcx),%r11
++
++	movq	%r12,%rax
++	movq	%r13,%rdx
++	subq	$2,%r8
++
++
++	subq	%r10,%r12
++	sbbq	%r11,%r13
++	jb	.ll_naive_div_2_limbs_loop1
++	movq	$1,8(%rsi)
++	movq	%r12,%rax
++	movq	%r13,%rdx
++
++.ll_naive_div_2_limbs_loop1:
++	cmpq	%r11,%rdx
++	je	.ll_naive_div_2_limbs_equal
++	divq	%r11
++	movq	0(%r9),%rbp
++	movq	%rax,%rcx
++	movq	%rdx,%rbx
++	mulq	%r10
++	jmp	.ll_naive_div_2_limbs_loop2
++
++.ll_naive_div_2_limbs_equal:
++	movq	0(%r9),%rbp
++	xorq	%rbx,%rbx
++	addq	%r10,%rbp
++	adcq	%r11,%rax
++	adcq	$0,%rbx
++	movq	$-1,%rcx
++	subq	%r10,%rax
++	sbbq	$0,%rbx
++	jnc	.ll_naive_div_2_limbs_q_is_minus_1
++	subq	$1,%rcx
++	addq	%r10,%rbp
++	adcq	%r11,%rax
++
++.ll_naive_div_2_limbs_q_is_minus_1:
++	movq	%rcx,0(%rsi)
++	movq	%rax,%rdx
++	subq	$8,%r9
++	subq	$8,%rsi
++	movq	%rbp,%rax
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_2_limbs_done
++	jmp	.ll_naive_div_2_limbs_loop1
++
++.ll_naive_div_2_limbs_loop2:
++	cmpq	%rdx,%rbx
++	ja	.ll_naive_div_2_limbs_got_quo
++	jb	.ll_naive_div_2_limbs_dec_quo
++	cmpq	%rax,%rbp
++	jae	.ll_naive_div_2_limbs_got_quo
++
++.ll_naive_div_2_limbs_dec_quo:
++	decq	%rcx
++	subq	%r10,%rax
++	sbbq	$0,%rdx
++	addq	%r11,%rbx
++	jb	.ll_naive_div_2_limbs_got_quo
++	jmp	.ll_naive_div_2_limbs_loop2
++
++.ll_naive_div_2_limbs_got_quo:
++	movq	%rcx,0(%rsi)
++	subq	%rax,%rbp
++	sbbq	%rdx,%rbx
++	subq	$8,%rsi
++	subq	$8,%r9
++	movq	%rbp,%rax
++	movq	%rbx,%rdx
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_2_limbs_done
++	jmp	.ll_naive_div_2_limbs_loop1
++
++.ll_naive_div_2_limbs_done:
++	movq	%rdx,8(%rdi)
++	movq	%rax,0(%rdi)
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_naive_div_2_limbs,.-ll_naive_div_2_limbs
++
++
++
++.globl	ll_naive_div_3_limbs
++.type	ll_naive_div_3_limbs,@function
++.align	32
++ll_naive_div_3_limbs:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++
++	cmpq	$3,%r8
++	jl	.ll_naive_div_3_limbs_done
++	ja	.ll_naive_div_3_limbs_begin
++	incq	%r8
++
++.ll_naive_div_3_limbs_begin:
++	leaq	-24(%rdx,%r8,8),%r9
++	leaq	-32(%rsi,%r8,8),%rsi
++	movq	0(%r9),%rbp
++	movq	8(%r9),%r12
++	movq	16(%r9),%r13
++	movq	0(%rcx),%r14
++	movq	8(%rcx),%r10
++	movq	16(%rcx),%r11
++
++	movq	%r12,%rax
++	movq	%r13,%rdx
++	subq	$3,%r8
++
++
++	subq	%r14,%rbp
++	sbbq	%r10,%r12
++	sbbq	%r11,%r13
++	jb	.ll_naive_div_3_limbs_loop1
++	movq	$1,8(%rsi)
++	movq	%rbp,0(%r9)
++	movq	%r12,%rax
++	movq	%r13,%rdx
++
++.ll_naive_div_3_limbs_loop1:
++	cmpq	%r11,%rdx
++	je	.ll_naive_div_3_limbs_equal
++	divq	%r11
++	movq	0(%r9),%rbp
++	movq	%rax,%rcx
++	movq	%rdx,%rbx
++	mulq	%r10
++	jmp	.ll_naive_div_3_limbs_loop2
++
++.ll_naive_div_3_limbs_equal:
++	movq	-8(%r9),%r15
++	movq	0(%r9),%rbp
++	xorq	%rbx,%rbx
++	addq	%r14,%r15
++	adcq	%r10,%rbp
++	adcq	%r11,%rax
++	adcq	$0,%rbx
++	movq	$-1,%rcx
++	subq	%r14,%rbp
++	sbbq	%r10,%rax
++	sbbq	$0,%rbx
++	jnc	.ll_naive_div_3_limbs_q_is_minus_1
++	subq	$1,%rcx
++	addq	%r14,%r15
++	adcq	%r10,%rbp
++	adcq	%r11,%rax
++
++.ll_naive_div_3_limbs_q_is_minus_1:
++	movq	%rcx,0(%rsi)
++	movq	%rax,%rdx
++	subq	$8,%r9
++	subq	$8,%rsi
++	movq	%rbp,%rax
++	movq	%r15,0(%r9)
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_3_limbs_done
++	jmp	.ll_naive_div_3_limbs_loop1
++
++.ll_naive_div_3_limbs_loop2:
++	cmpq	%rdx,%rbx
++	ja	.ll_naive_div_3_limbs_got_quo
++	jb	.ll_naive_div_3_limbs_dec_quo
++	cmpq	%rax,%rbp
++	jae	.ll_naive_div_3_limbs_got_quo
++
++.ll_naive_div_3_limbs_dec_quo:
++	decq	%rcx
++	subq	%r10,%rax
++	sbbq	$0,%rdx
++	addq	%r11,%rbx
++	jb	.ll_naive_div_3_limbs_got_quo
++	jmp	.ll_naive_div_3_limbs_loop2
++
++.ll_naive_div_3_limbs_got_quo:
++	subq	%rax,%rbp
++	movq	%rcx,%rax
++	sbbq	%rdx,%rbx
++	mulq	%r14
++	movq	-8(%r9),%r15
++	subq	%rax,%r15
++	sbbq	%rdx,%rbp
++	sbbq	$0,%rbx
++	jnc	.ll_naive_div_3_limbs_got_quo_finish
++	decq	%rcx
++	addq	%r14,%r15
++	adcq	%r10,%rbp
++	adcq	%r11,%rbx
++
++.ll_naive_div_3_limbs_got_quo_finish:
++	movq	%r15,-8(%r9)
++	movq	%rbp,%rax
++	movq	%rbx,%rdx
++	movq	%rcx,0(%rsi)
++	subq	$8,%rsi
++	subq	$8,%r9
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_3_limbs_done
++	jmp	.ll_naive_div_3_limbs_loop1
++
++.ll_naive_div_3_limbs_done:
++	movq	%rdx,16(%rdi)
++	movq	%rax,8(%rdi)
++	movq	%r15,0(%rdi)
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_naive_div_3_limbs,.-ll_naive_div_3_limbs
++
++
++
++.globl	ll_naive_div_4_limbs
++.type	ll_naive_div_4_limbs,@function
++.align	32
++ll_naive_div_4_limbs:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++
++	cmpq	$4,%r8
++	jl	.ll_naive_div_4_limbs_done
++	ja	.ll_naive_div_4_limbs_begin
++	incq	%r8
++
++.ll_naive_div_4_limbs_begin:
++	leaq	-24(%rdx,%r8,8),%r9
++	leaq	-40(%rsi,%r8,8),%rsi
++	movq	-8(%r9),%rbx
++	movq	0(%r9),%rbp
++	movq	8(%r9),%r12
++	movq	16(%r9),%r13
++	movq	0(%rcx),%r15
++	movq	8(%rcx),%r14
++	movq	16(%rcx),%r10
++	movq	24(%rcx),%r11
++
++	movq	%r12,%rax
++	movq	%r13,%rdx
++	subq	$4,%r8
++
++
++	subq	%r15,%rbx
++	sbbq	%r14,%rbp
++	sbbq	%r10,%r12
++	sbbq	%r11,%r13
++	jb	.ll_naive_div_4_limbs_loop1
++	movq	$1,8(%rsi)
++	movq	%rbx,-8(%r9)
++	movq	%rbp,0(%r9)
++	movq	%r12,%rax
++	movq	%r13,%rdx
++
++.ll_naive_div_4_limbs_loop1:
++	cmpq	%r11,%rdx
++	je	.ll_naive_div_4_limbs_equal
++	divq	%r11
++	movq	0(%r9),%rbp
++	movq	%rax,%rcx
++	movq	%rdx,%rbx
++	mulq	%r10
++	jmp	.ll_naive_div_4_limbs_loop2
++
++.ll_naive_div_4_limbs_equal:
++	movq	-8(%r9),%r15
++	movq	0(%r9),%rbp
++	xorq	%rbx,%rbx
++	addq	%r14,%r15
++	adcq	%r10,%rbp
++	adcq	%r11,%rax
++	adcq	$0,%rbx
++	movq	$-1,%rcx
++	subq	%r14,%rbp
++	sbbq	%r10,%rax
++	sbbq	$0,%rbx
++	jnc	.ll_naive_div_4_limbs_q_is_minus_1
++	subq	$1,%rcx
++	addq	%r14,%r15
++	adcq	%r10,%rbp
++	adcq	%r11,%rax
++
++.ll_naive_div_4_limbs_q_is_minus_1:
++	movq	%rcx,0(%rsi)
++	movq	%rax,%rdx
++	subq	$8,%r9
++	subq	$8,%rsi
++	movq	%rbp,%rax
++	movq	%r15,0(%r9)
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_4_limbs_done
++	jmp	.ll_naive_div_4_limbs_loop1
++
++.ll_naive_div_4_limbs_loop2:
++	cmpq	%rdx,%rbx
++	ja	.ll_naive_div_4_limbs_got_quo
++	jb	.ll_naive_div_4_limbs_dec_quo
++	cmpq	%rax,%rbp
++	jae	.ll_naive_div_4_limbs_got_quo
++
++.ll_naive_div_4_limbs_dec_quo:
++	decq	%rcx
++	subq	%r10,%rax
++	sbbq	$0,%rdx
++	addq	%r11,%rbx
++	jb	.ll_naive_div_4_limbs_got_quo
++	jmp	.ll_naive_div_4_limbs_loop2
++
++.ll_naive_div_4_limbs_got_quo:
++	subq	%rax,%rbp
++	movq	%rcx,%rax
++	sbbq	%rdx,%rbx
++	mulq	%r15
++	movq	%rax,%r12
++	movq	%rdx,%r13
++	movq	%rcx,%rax
++	mulq	%r14
++	addq	%rax,%r13
++	adcq	$0,%rdx
++	subq	%r12,-16(%r9)
++	sbbq	%r13,-8(%r9)
++	sbbq	%rdx,%rbp
++	sbbq	$0,%rbx
++	jnc	.ll_naive_div_4_limbs_got_quo_finish
++	decq	%rcx
++	addq	%r15,-16(%r9)
++	adcq	%r14,-8(%r9)
++	adcq	%r10,%rbp
++	adcq	%r11,%rbx
++
++.ll_naive_div_4_limbs_got_quo_finish:
++	movq	%rbp,%rax
++	movq	%rbx,%rdx
++	movq	%rcx,0(%rsi)
++	subq	$8,%rsi
++	subq	$8,%r9
++	decq	%r8
++	testq	%r8,%r8
++	jz	.ll_naive_div_4_limbs_done
++	jmp	.ll_naive_div_4_limbs_loop1
++
++.ll_naive_div_4_limbs_done:
++	movq	0(%r9),%r14
++	movq	-8(%r9),%r15
++	movq	%rdx,24(%rdi)
++	movq	%rax,16(%rdi)
++	movq	%r14,8(%rdi)
++	movq	%r15,0(%rdi)
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_naive_div_4_limbs,.-ll_naive_div_4_limbs
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_u256_mont-x64.s src/ll/ll_u256_mont-x64.s
+new file mode 100644
+index 0000000..1cbda38
+--- /dev/null
++++ src/ll/ll_u256_mont-x64.s
+@@ -0,0 +1,793 @@
++.text	
++
++.globl	ll_u256_mont_mul
++
++.type	ll_u256_mont_mul,@function
++.align	32
++ll_u256_mont_mul:
++	pushq	%rbx
++	pushq	%rbp
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++	pushq	%rdi
++
++	subq	$8,%rsp
++
++	movq	%rdx,%r9
++	movq	%r8,0(%rsp)
++	movq	0(%rsi),%rbp
++	movq	8(%rsi),%rbx
++	movq	16(%rsi),%r8
++	movq	24(%rsi),%rsi
++
++
++	movq	0(%r9),%rdi
++	movq	%rdi,%rax
++	mulq	%rbp
++	movq	%rax,%r10
++	movq	%rdi,%rax
++	movq	%rdx,%r11
++
++	mulq	%rbx
++	addq	%rax,%r11
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r12
++
++	mulq	%r8
++	addq	%rax,%r12
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r13
++
++	mulq	%rsi
++	addq	%rax,%r13
++	adcq	$0,%rdx
++	movq	%r10,%rax
++	movq	%rdx,%r14
++
++
++	mulq	0(%rsp)
++	movq	%rax,%rdi
++
++	mulq	0(%rcx)
++	addq	%rax,%r10
++
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r10
++
++	mulq	8(%rcx)
++	addq	%r10,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++	mulq	16(%rcx)
++	xorq	%r15,%r15
++	addq	%r10,%r12
++	adcq	$0,%rdx
++	addq	%rax,%r12
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++	mulq	24(%rcx)
++	addq	%r10,%r13
++	adcq	$0,%rdx
++	addq	%rax,%r13
++	adcq	%rdx,%r14
++	adcq	$0,%r15
++
++
++	movq	8(%r9),%rdi
++	movq	%rdi,%rax
++	mulq	%rbp
++	addq	%rax,%r11
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r10
++
++	mulq	%rbx
++	addq	%r10,%r12
++	adcq	$0,%rdx
++	addq	%rax,%r12
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++	mulq	%r8
++	addq	%r10,%r13
++	adcq	$0,%rdx
++	addq	%rax,%r13
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++	mulq	%rsi
++	addq	%r10,%r14
++	adcq	$0,%rdx
++	xorq	%r10,%r10
++	addq	%rax,%r14
++	adcq	%rdx,%r15
++	movq	%r11,%rax
++	adcq	$0,%r10
++
++
++	mulq	0(%rsp)
++	movq	%rax,%rdi
++
++	mulq	0(%rcx)
++	addq	%rax,%r11
++
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r11
++
++	mulq	8(%rcx)
++	addq	%r11,%r12
++	adcq	$0,%rdx
++	addq	%rax,%r12
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r11
++
++	mulq	16(%rcx)
++	addq	%r11,%r13
++	adcq	$0,%rdx
++	addq	%rax,%r13
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r11
++
++	mulq	24(%rcx)
++	addq	%r11,%r14
++	adcq	$0,%rdx
++	addq	%rax,%r14
++	adcq	%rdx,%r15
++	adcq	$0,%r10
++
++
++	movq	16(%r9),%rdi
++	movq	%rdi,%rax
++	mulq	%rbp
++	addq	%rax,%r12
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r11
++
++	mulq	%rbx
++	addq	%r11,%r13
++	adcq	$0,%rdx
++	addq	%rax,%r13
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r11
++
++	mulq	%r8
++	addq	%r11,%r14
++	adcq	$0,%rdx
++	addq	%rax,%r14
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r11
++
++	mulq	%rsi
++	addq	%r11,%r15
++	adcq	$0,%rdx
++	xorq	%r11,%r11
++	addq	%rax,%r15
++	adcq	%rdx,%r10
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++
++	mulq	0(%rsp)
++	movq	%rax,%rdi
++
++	mulq	0(%rcx)
++	addq	%rax,%r12
++
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r12
++
++	mulq	8(%rcx)
++	addq	%r12,%r13
++	adcq	$0,%rdx
++	addq	%rax,%r13
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	16(%rcx)
++	addq	%r12,%r14
++	adcq	$0,%rdx
++	addq	%rax,%r14
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	24(%rcx)
++	addq	%r12,%r15
++	adcq	$0,%rdx
++	addq	%rax,%r15
++	adcq	%rdx,%r10
++	adcq	$0,%r11
++
++
++	movq	24(%r9),%rdi
++	movq	%rdi,%rax
++	mulq	%rbp
++	addq	%rax,%r13
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r12
++
++	mulq	%rbx
++	addq	%r12,%r14
++	adcq	$0,%rdx
++	addq	%rax,%r14
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	%r8
++	addq	%r12,%r15
++	adcq	$0,%rdx
++	addq	%rax,%r15
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	%rsi
++	addq	%r12,%r10
++	adcq	$0,%rdx
++	xorq	%r12,%r12
++	addq	%rax,%r10
++	adcq	%rdx,%r11
++	movq	%r13,%rax
++	adcq	$0,%r12
++
++
++	mulq	0(%rsp)
++	movq	%rax,%rdi
++
++	mulq	0(%rcx)
++	addq	%rax,%r13
++
++	adcq	$0,%rdx
++	movq	%rdi,%rax
++	movq	%rdx,%r13
++
++	mulq	8(%rcx)
++	addq	%r13,%r14
++	adcq	$0,%rdx
++	addq	%rax,%r14
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r13
++
++	mulq	16(%rcx)
++	movq	%r14,%rbp
++	addq	%r13,%r15
++	adcq	$0,%rdx
++	addq	%rax,%r15
++	movq	%rdi,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r13
++
++	mulq	24(%rcx)
++	movq	%r15,%rbx
++	addq	%r13,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	adcq	%rdx,%r11
++	adcq	$0,%r12
++
++	addq	$8,%rsp
++	popq	%rdi
++
++	subq	0(%rcx),%r14
++	movq	%r10,%r8
++	sbbq	8(%rcx),%r15
++	sbbq	16(%rcx),%r10
++	movq	%r11,%rsi
++	sbbq	24(%rcx),%r11
++	sbbq	$0,%r12
++
++	cmovcq	%rbp,%r14
++	cmovcq	%rbx,%r15
++	movq	%r14,0(%rdi)
++	cmovcq	%r8,%r10
++	movq	%r15,8(%rdi)
++	cmovcq	%rsi,%r11
++	movq	%r10,16(%rdi)
++	movq	%r11,24(%rdi)
++
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbp
++	popq	%rbx
++	.byte	0xf3,0xc3
++.size	ll_u256_mont_mul,.-ll_u256_mont_mul
++
++.globl	ll_u256_mont_sqr
++
++.type	ll_u256_mont_sqr,@function
++.align	32
++ll_u256_mont_sqr:
++	pushq	%rbx
++	pushq	%rbp
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++
++
++	subq	$32,%rsp
++
++	movq	%rdx,%rbp
++	movq	0(%rsi),%rax
++	movq	8(%rsi),%r14
++	movq	16(%rsi),%r15
++	movq	24(%rsi),%r8
++
++	movq	%rax,%r13
++	mulq	%r14
++	movq	%rax,%r9
++	movq	%r15,%rax
++	movq	%rdx,%r10
++
++	mulq	%r13
++	addq	%rax,%r10
++	movq	%r8,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r11
++
++	mulq	%r13
++	addq	%rax,%r11
++	movq	%r15,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	%r14
++	addq	%rax,%r11
++	movq	%r8,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rbx
++
++	mulq	%r14
++	addq	%rax,%r12
++	movq	%r8,%rax
++	adcq	$0,%rdx
++	addq	%rbx,%r12
++	movq	%rdx,%r13
++	adcq	$0,%r13
++
++	mulq	%r15
++	xorq	%r15,%r15
++	addq	%rax,%r13
++	movq	0(%rsi),%rax
++	movq	%rdx,%r14
++	adcq	$0,%r14
++
++	addq	%r9,%r9
++	adcq	%r10,%r10
++	adcq	%r11,%r11
++	adcq	%r12,%r12
++	adcq	%r13,%r13
++	adcq	%r14,%r14
++	adcq	$0,%r15
++
++	mulq	%rax
++	movq	%rax,%r8
++	movq	8(%rsi),%rax
++	movq	%rdx,%rbx
++
++	mulq	%rax
++	addq	%rbx,%r9
++	adcq	%rax,%r10
++	movq	16(%rsi),%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rbx
++
++	mulq	%rax
++	addq	%rbx,%r11
++	adcq	%rax,%r12
++	movq	24(%rsi),%rax
++	adcq	$0,%rdx
++	movq	%r12,0(%rsp)
++	movq	%rdx,%rbx
++
++	mulq	%rax
++	addq	%rbx,%r13
++	adcq	%rax,%r14
++	movq	%r13,8(%rsp)
++	adcq	%rdx,%r15
++	movq	%r14,16(%rsp)
++	movq	%r15,24(%rsp)
++
++
++	movq	0(%rbp),%r12
++	movq	8(%rbp),%r13
++	movq	16(%rbp),%r14
++	movq	24(%rbp),%r15
++
++	movq	%r8,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r8
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r8
++
++
++	movq	%r9,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r9
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r9
++
++
++	movq	%r10,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r10
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++
++	movq	%r11,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r11
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	xorq	%rbx,%rbx
++	movq	%rdx,%r11
++
++
++	movq	0(%rsp),%rsi
++	movq	8(%rsp),%rdx
++	addq	%r8,%rsi
++	movq	16(%rsp),%rcx
++	movq	24(%rsp),%rbp
++	adcq	%r9,%rdx
++	movq	%rsi,%r8
++	adcq	%r10,%rcx
++	movq	%rdx,%r9
++	adcq	%r11,%rbp
++	adcq	$0,%rbx
++
++	subq	%r12,%rsi
++	movq	%rcx,%r10
++	sbbq	%r13,%rdx
++	sbbq	%r14,%rcx
++	movq	%rbp,%r11
++	sbbq	%r15,%rbp
++	sbbq	$0,%rbx
++
++	cmovcq	%r8,%rsi
++	cmovcq	%r9,%rdx
++	movq	%rsi,0(%rdi)
++	cmovcq	%r10,%rcx
++	movq	%rdx,8(%rdi)
++	cmovcq	%r11,%rbp
++	movq	%rcx,16(%rdi)
++	movq	%rbp,24(%rdi)
++
++	addq	$32,%rsp
++
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbp
++	popq	%rbx
++	.byte	0xf3,0xc3
++.size	ll_u256_mont_sqr,.-ll_u256_mont_sqr
++
++
++
++.globl	ll_u256_mont_reduce
++
++.type	ll_u256_mont_reduce,@function
++.align	32
++ll_u256_mont_reduce:
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++	pushq	%r14
++	pushq	%r15
++	movq	0(%rsi),%r8
++	movq	8(%rsi),%r9
++	movq	16(%rsi),%r10
++	movq	24(%rsi),%r11
++	movq	0(%rdx),%r12
++	movq	8(%rdx),%r13
++	movq	16(%rdx),%r14
++	movq	24(%rdx),%r15
++
++	movq	%r8,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r8
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r8
++
++
++	movq	%r9,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r9
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r9
++
++
++	movq	%r10,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r10
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r11
++	adcq	$0,%rdx
++	addq	%rax,%r11
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r10
++
++
++	movq	%r11,%rax
++	mulq	%rcx
++	movq	%rax,%rbx
++	mulq	%r12
++	addq	%rax,%r11
++	adcq	$0,%rdx
++	movq	%rbx,%rax
++	movq	%rdx,%rsi
++
++	mulq	%r13
++	addq	%rsi,%r8
++	adcq	$0,%rdx
++	addq	%rax,%r8
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r14
++	addq	%rsi,%r9
++	adcq	$0,%rdx
++	addq	%rax,%r9
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%rsi
++
++	mulq	%r15
++	addq	%rsi,%r10
++	adcq	$0,%rdx
++	addq	%rax,%r10
++	movq	%rbx,%rax
++	adcq	$0,%rdx
++	xorq	%rbx,%rbx
++	movq	%rdx,%r11
++
++
++	movq	%r8,%rsi
++	movq	%r9,%rdx
++	movq	%r10,%rcx
++	movq	%r11,%rax
++	subq	%r12,%rsi
++	movq	%rcx,%r10
++	sbbq	%r13,%rdx
++	sbbq	%r14,%rcx
++	movq	%rax,%r11
++	sbbq	%r15,%rax
++	sbbq	$0,%rbx
++
++	cmovcq	%r8,%rsi
++	cmovcq	%r9,%rdx
++	movq	%rsi,0(%rdi)
++	cmovcq	%r10,%rcx
++	movq	%rdx,8(%rdi)
++	cmovcq	%r11,%rax
++	movq	%rcx,16(%rdi)
++	movq	%rax,24(%rdi)
++
++	popq	%r15
++	popq	%r14
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	.byte	0xf3,0xc3
++.size	ll_u256_mont_reduce,.-ll_u256_mont_reduce
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_u256_mul-x64.s src/ll/ll_u256_mul-x64.s
+new file mode 100644
+index 0000000..77c92fb
+--- /dev/null
++++ src/ll/ll_u256_mul-x64.s
+@@ -0,0 +1,449 @@
++.text	
++
++.globl	ll_u256_mul_limb
++
++.type	ll_u256_mul_limb,@function
++.align	32
++ll_u256_mul_limb:
++	movq	%rdx,%rcx
++
++	movq	%rcx,%rax
++	mulq	0(%rsi)
++	movq	%rax,%r8
++	movq	%rdx,%r9
++	movq	%rcx,%rax
++	movq	%r8,0(%rdi)
++
++	mulq	8(%rsi)
++	addq	%rax,%r9
++	movq	%rdx,%r10
++	movq	%rcx,%rax
++	movq	%r9,8(%rdi)
++	adcq	$0,%r10
++
++	mulq	16(%rsi)
++	addq	%rax,%r10
++	movq	%rdx,%r11
++	movq	%rcx,%rax
++	movq	%r10,16(%rdi)
++	adcq	$0,%r11
++
++	mulq	24(%rsi)
++	addq	%rax,%r11
++	adcq	$0,%rdx
++	movq	%r11,24(%rdi)
++	movq	%rdx,%rax
++
++	.byte	0xf3,0xc3
++.size	ll_u256_mul_limb,.-ll_u256_mul_limb
++
++
++
++.globl	ll_u256_mul
++
++.type	ll_u256_mul,@function
++.align	32
++ll_u256_mul:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++
++	movq	%rdx,%r13
++
++	movq	0(%rsi),%rcx
++	movq	8(%rsi),%rbp
++	movq	16(%rsi),%rbx
++	movq	24(%rsi),%rsi
++
++
++	movq	0(%r13),%r12
++	movq	%r12,%rax
++	mulq	%rcx
++	movq	%rax,%r8
++	movq	%rdx,%r9
++	movq	%r12,%rax
++	movq	%r8,0(%rdi)
++
++	mulq	%rbp
++	addq	%rax,%r9
++	movq	%rdx,%r10
++	movq	%r12,%rax
++	adcq	$0,%r10
++
++	mulq	%rbx
++	addq	%rax,%r10
++	movq	%rdx,%r11
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++	mulq	%rsi
++	addq	%rax,%r11
++	movq	%rdx,%r8
++	movq	8(%r13),%r12
++	adcq	$0,%r8
++
++
++	movq	%r12,%rax
++	mulq	%rcx
++	addq	%rax,%r9
++	adcq	%rdx,%r10
++	adcq	$0,%r11
++	movq	%r9,8(%rdi)
++	adcq	$0,%r8
++	movq	$0,%r9
++	movq	%r12,%rax
++	adcq	$0,%r9
++
++	mulq	%rbp
++	addq	%rax,%r10
++	adcq	%rdx,%r11
++	adcq	$0,%r8
++	movq	%r12,%rax
++	adcq	$0,%r9
++
++	mulq	%rbx
++	addq	%rax,%r11
++	adcq	%rdx,%r8
++	movq	%r12,%rax
++	adcq	$0,%r9
++
++	mulq	%rsi
++	addq	%rax,%r8
++	movq	16(%r13),%r12
++	adcq	%rdx,%r9
++
++
++	movq	%r12,%rax
++	mulq	%rcx
++	addq	%rax,%r10
++	adcq	%rdx,%r11
++	adcq	$0,%r8
++	movq	%r10,16(%rdi)
++	adcq	$0,%r9
++	movq	$0,%r10
++	movq	%r12,%rax
++	adcq	$0,%r10
++
++	mulq	%rbp
++	addq	%rax,%r11
++	adcq	%rdx,%r8
++	adcq	$0,%r9
++	movq	%r12,%rax
++	adcq	$0,%r10
++
++	mulq	%rbx
++	addq	%rax,%r8
++	adcq	%rdx,%r9
++	movq	%r12,%rax
++	adcq	$0,%r10
++
++	mulq	%rsi
++	addq	%rax,%r9
++	movq	24(%r13),%r12
++	adcq	%rdx,%r10
++
++
++	movq	%r12,%rax
++	mulq	%rcx
++	addq	%rax,%r11
++	adcq	%rdx,%r8
++	adcq	$0,%r9
++	movq	%r11,24(%rdi)
++	adcq	$0,%r10
++	movq	$0,%r11
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++	mulq	%rbp
++	addq	%rax,%r8
++	adcq	%rdx,%r9
++	adcq	$0,%r10
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++	movq	%r8,32(%rdi)
++	mulq	%rbx
++	addq	%rax,%r9
++	adcq	%rdx,%r10
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++	movq	%r9,40(%rdi)
++	mulq	%rsi
++	addq	%rax,%r10
++	adcq	%rdx,%r11
++
++	movq	%r10,48(%rdi)
++	movq	%r11,56(%rdi)
++
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_u256_mul,.-ll_u256_mul
++
++
++
++.globl	ll_u256_mullo
++
++.type	ll_u256_mullo,@function
++.align	32
++ll_u256_mullo:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++
++	movq	%rdx,%r13
++
++	movq	0(%rsi),%rcx
++	movq	8(%rsi),%rbp
++	movq	16(%rsi),%rbx
++	movq	24(%rsi),%rsi
++
++
++	movq	0(%r13),%r12
++	movq	%r12,%rax
++	mulq	%rcx
++	movq	%rax,%r8
++	movq	%rdx,%r9
++	movq	%r12,%rax
++	movq	%r8,0(%rdi)
++
++	mulq	%rbp
++	addq	%rax,%r9
++	movq	%rdx,%r10
++	movq	%r12,%rax
++	adcq	$0,%r10
++
++	mulq	%rbx
++	addq	%rax,%r10
++	movq	%rdx,%r11
++	movq	%r12,%rax
++	adcq	$0,%r11
++
++	mulq	%rsi
++	movq	8(%r13),%r12
++	addq	%rax,%r11
++
++
++	movq	%r12,%rax
++	mulq	%rcx
++	addq	%rax,%r9
++	adcq	%rdx,%r10
++	movq	%r12,%rax
++	adcq	$0,%r11
++	movq	%r9,8(%rdi)
++
++	mulq	%rbp
++	addq	%rax,%r10
++	movq	%r12,%rax
++	adcq	%rdx,%r11
++
++	mulq	%rbx
++	addq	%rax,%r11
++	movq	16(%r13),%r12
++
++
++	movq	%r12,%rax
++	mulq	%rcx
++	addq	%rax,%r10
++	movq	%r12,%rax
++	adcq	%rdx,%r11
++	movq	%r10,16(%rdi)
++
++	mulq	%rbp
++	addq	%rax,%r11
++
++
++	movq	24(%r13),%rax
++	mulq	%rcx
++	addq	%rax,%r11
++	movq	%r11,24(%rdi)
++
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_u256_mullo,.-ll_u256_mullo
++
++
++.globl	ll_u256_sqr
++
++.type	ll_u256_sqr,@function
++.align	32
++ll_u256_sqr:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++	pushq	%r13
++
++	movq	0(%rsi),%rax
++	movq	8(%rsi),%r10
++	movq	16(%rsi),%r11
++	movq	24(%rsi),%rcx
++
++	movq	%rax,%r9
++	mulq	%r10
++	movq	%rax,%rbp
++	movq	%r11,%rax
++	movq	%rdx,%rbx
++
++	mulq	%r9
++	addq	%rax,%rbx
++	movq	%rcx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	%r9
++	addq	%rax,%r12
++	movq	%r11,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r8
++
++
++	mulq	%r10
++	addq	%rax,%r12
++	movq	%rcx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r13
++
++	mulq	%r10
++	addq	%rax,%r8
++	movq	%rcx,%rax
++	adcq	$0,%rdx
++	addq	%r13,%r8
++	movq	%rdx,%r9
++	adcq	$0,%r9
++
++
++	mulq	%r11
++	xorq	%r11,%r11
++	addq	%rax,%r9
++	movq	0(%rsi),%rax
++	movq	%rdx,%r10
++	adcq	$0,%r10
++
++	addq	%rbp,%rbp
++	adcq	%rbx,%rbx
++	adcq	%r12,%r12
++	adcq	%r8,%r8
++	adcq	%r9,%r9
++	adcq	%r10,%r10
++	adcq	$0,%r11
++
++	mulq	%rax
++	movq	%rax,%rcx
++	movq	8(%rsi),%rax
++	movq	%rdx,%r13
++	movq	%rcx,0(%rdi)
++
++	mulq	%rax
++	addq	%r13,%rbp
++	adcq	%rax,%rbx
++	movq	16(%rsi),%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r13
++	movq	%rbp,8(%rdi)
++
++	mulq	%rax
++	addq	%r13,%r12
++	movq	%rbx,16(%rdi)
++	adcq	%rax,%r8
++	movq	24(%rsi),%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r13
++	movq	%r12,24(%rdi)
++
++	mulq	%rax
++	addq	%r13,%r9
++	movq	%r8,32(%rdi)
++	adcq	%rax,%r10
++
++	adcq	%rdx,%r11
++	movq	%r9,40(%rdi)
++	movq	%r10,48(%rdi)
++	movq	%r11,56(%rdi)
++
++	popq	%r13
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_u256_sqr,.-ll_u256_sqr
++
++
++
++.globl	ll_u256_sqrlo
++
++.type	ll_u256_sqrlo,@function
++.align	32
++ll_u256_sqrlo:
++	pushq	%rbp
++	pushq	%rbx
++	pushq	%r12
++
++	movq	0(%rsi),%rax
++	movq	8(%rsi),%r10
++	movq	16(%rsi),%r11
++	movq	24(%rsi),%rcx
++
++	movq	%rax,%r9
++	mulq	%r10
++	movq	%rax,%rbp
++	movq	%r11,%rax
++	movq	%rdx,%rbx
++
++	mulq	%r9
++	addq	%rax,%rbx
++	movq	%rcx,%rax
++	adcq	$0,%rdx
++	movq	%rdx,%r12
++
++	mulq	%r9
++	addq	%rax,%r12
++	movq	%r11,%rax
++
++
++	mulq	%r10
++	movq	$0,%r11
++	addq	%rax,%r12
++
++	addq	%rbp,%rbp
++	movq	%r9,%rax
++	adcq	%rbx,%rbx
++	adcq	%r12,%r12
++
++	mulq	%rax
++	movq	%rax,%rcx
++	movq	%r10,%rax
++	addq	%rdx,%rbp
++	movq	%rcx,0(%rdi)
++	adcq	$0,%r11
++
++	mulq	%rax
++	movq	%rbp,8(%rdi)
++	addq	%rax,%rbx
++	adcq	%rdx,%r12
++	addq	%r11,%rbx
++	adcq	$0,%r12
++
++	movq	%rbx,16(%rdi)
++	movq	%r12,24(%rdi)
++
++	popq	%r12
++	popq	%rbx
++	popq	%rbp
++	.byte	0xf3,0xc3
++.size	ll_u256_sqrlo,.-ll_u256_sqrlo
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_u256_shift-x64.s src/ll/ll_u256_shift-x64.s
+new file mode 100644
+index 0000000..7e6db19
+--- /dev/null
++++ src/ll/ll_u256_shift-x64.s
+@@ -0,0 +1,55 @@
++.text	
++
++.globl	ll_u256_lshift
++
++.type	ll_u256_lshift,@function
++.align	32
++ll_u256_lshift:
++	movq	%rdx,%rcx
++	xorq	%r11,%r11
++	movq	24(%rsi),%r10
++	movq	16(%rsi),%r9
++	shldq	%cl,%r10,%r11
++	movq	8(%rsi),%r8
++	shldq	%cl,%r9,%r10
++	movq	%r11,32(%rdi)
++	movq	0(%rsi),%rax
++	shldq	%cl,%r8,%r9
++	movq	%r10,24(%rdi)
++	movq	%r9,16(%rdi)
++	shldq	%cl,%rax,%r8
++	shlq	%cl,%rax
++	movq	%r8,8(%rdi)
++	movq	%rax,0(%rdi)
++	.byte	0xf3,0xc3
++.size	ll_u256_lshift,.-ll_u256_lshift
++
++
++.globl	ll_u256_rshift
++
++.type	ll_u256_rshift,@function
++.align	32
++ll_u256_rshift:
++	movq	%rdx,%rcx
++	movq	0(%rsi),%rax
++	movq	8(%rsi),%r8
++	movq	16(%rsi),%r9
++	shrdq	%cl,%r8,%rax
++	movq	24(%rsi),%r10
++	shrdq	%cl,%r9,%r8
++	movq	%rax,0(%rdi)
++	shrdq	%cl,%r10,%r9
++	movq	%r8,8(%rdi)
++	shrq	%cl,%r10
++	movq	%r9,16(%rdi)
++	movq	%r10,24(%rdi)
++	.byte	0xf3,0xc3
++.size	ll_u256_rshift,.-ll_u256_rshift
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:
+diff --git src/ll/ll_utils-x64.s src/ll/ll_utils-x64.s
+new file mode 100644
+index 0000000..b7b51bb
+--- /dev/null
++++ src/ll/ll_utils-x64.s
+@@ -0,0 +1,101 @@
++.text	
++
++.LOne:
++.long	1,1,1,1,1,1,1,1
++
++.globl	ll_num_bits
++
++.type	ll_num_bits,@function
++.align	32
++ll_num_bits:
++
++	xorq	%rax,%rax
++	testq	%rdi,%rdi
++	jz	.a_is_zero_1
++	bsrq	%rdi,%rax
++	incq	%rax
++.a_is_zero_1:
++	.byte	0xf3,0xc3
++.size	ll_num_bits,.-ll_num_bits
++
++
++
++.globl	ll_leading_zeros
++
++.type	ll_leading_zeros,@function
++.align	32
++ll_leading_zeros:
++
++	movq	$64,%rax
++	xorq	%rcx,%rcx
++	testq	%rdi,%rdi
++	jz	.a_is_zero_2
++	bsrq	%rdi,%rcx
++	incq	%rcx
++.a_is_zero_2:
++	subq	%rcx,%rax
++	.byte	0xf3,0xc3
++.size	ll_leading_zeros,.-ll_leading_zeros
++
++
++
++.globl	ll_bswap4
++
++.type	ll_bswap4,@function
++.align	32
++ll_bswap4:
++	bswapl	%edi
++	movl	%edi,%eax
++	.byte	0xf3,0xc3
++.size	ll_bswap4,.-ll_bswap4
++
++
++
++.globl	ll_bswap8
++
++.type	ll_bswap8,@function
++.align	32
++ll_bswap8:
++	bswapq	%rdi
++	movq	%rdi,%rax
++	.byte	0xf3,0xc3
++.size	ll_bswap8,.-ll_bswap8
++.globl	ll_u256_select
++
++.type	ll_u256_select,@function
++.align	32
++ll_u256_select:
++	movdqa	.LOne(%rip),%xmm5
++.byte	102,72,15,110,193
++	pxor	%xmm1,%xmm1
++	pxor	%xmm2,%xmm2
++	pxor	%xmm7,%xmm7
++	pshufd	$0,%xmm0,%xmm0
++
++.Lu256_select_loop:
++	movdqa	%xmm7,%xmm6
++	paddd	%xmm5,%xmm7
++	pcmpeqd	%xmm0,%xmm6
++
++	movdqa	0(%rsi),%xmm3
++	movdqa	16(%rsi),%xmm4
++	leaq	32(%rsi),%rsi
++	pand	%xmm6,%xmm3
++	pand	%xmm6,%xmm4
++	por	%xmm3,%xmm1
++	por	%xmm4,%xmm2
++	decq	%rdx
++	jnz	.Lu256_select_loop
++
++	movdqu	%xmm1,0(%rdi)
++	movdqu	%xmm2,16(%rdi)
++	.byte	0xf3,0xc3
++.size	ll_u256_select,.-ll_u256_select
++
++.section	.note.GNU-stack,"",@progbits
++.section	.note.gnu.property,"a",@note
++	.long	4,2f-1f,5
++	.byte	0x47,0x4E,0x55,0
++1:	.long	0xc0000002,4,3
++.align	8
++2:

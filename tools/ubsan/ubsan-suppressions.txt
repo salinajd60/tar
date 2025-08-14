@@ -1,0 +1,19 @@
+# We use packed structs (that have an alignment of 1) and UBSAN then complains on all accesses
+# to those members, despite clang compiling these without issue. This gets triggered all over our code
+# and also in our third-party libraries.
+alignment:
+
+# libuv casts a function pointer when calling into tlsuv__free
+function:uv__finish_close
+
+# TODO Determine if this is a false positive or not, in the rocksdb backup system.
+vptr:rocksdb::*
+
+# FuzzTest itself has some UBSAN issues (!)
+nonnull-attribute:fuzztest::*
+
+# Allow integer overflow in all third party libraries, as it's not actually undefined behaviour.
+unsigned-integer-overflow:external/*
+
+# And allow overflows in the STD random generator.
+unsigned-integer-overflow:*random/seed_seq.h*
